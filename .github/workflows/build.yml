@@ -1,0 +1,106 @@
+name: Compiler et tester
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compiler le .dmg
+    runs-on: macos-26
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Choisir Xcode 26
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Xcode choisi : $XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          xcodebuild -version
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Compiler l'application (Release, universelle)
+        run: ./Scripts/build-app.sh
+
+      - name: Vérifier l'architecture et la cible macOS
+        run: |
+          APP="build/app/Faucon Convert.app"
+          BIN="$APP/Contents/MacOS/Faucon Convert"
+          echo "--- lipo -info ---"
+          lipo -info "$BIN"
+          lipo -info "$BIN" | grep -q "arm64" || { echo "arm64 manquant"; exit 1; }
+          lipo -info "$BIN" | grep -q "x86_64" || { echo "x86_64 manquant"; exit 1; }
+          echo "--- otool -L (aucune bibliothèque Homebrew attendue) ---"
+          otool -L "$BIN"
+          if otool -L "$BIN" | grep -Eq "/usr/local/|/opt/homebrew/"; then
+            echo "Une bibliothèque Homebrew est liée à l'application"
+            exit 1
+          fi
+          echo "--- version macOS minimale ---"
+          vtool -show-build "$BIN" | grep -A1 "LC_BUILD_VERSION\|LC_VERSION_MIN_MACOSX"
+
+      - name: Fabriquer le .dmg
+        run: ./Scripts/make-dmg.sh "1.0"
+
+      - name: Publier le .dmg
+        uses: actions/upload-artifact@v7
+        with:
+          name: FauconConvert-dmg
+          path: build/FauconConvert-*.dmg
+          retention-days: 30
+
+  test:
+    name: Tester (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Choisir Xcode 26
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Xcode choisi : $XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          xcodebuild -version
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Lancer les tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project FauconConvert.xcodeproj \
+            -scheme FauconConvert \
+            -configuration Debug \
+            -resultBundlePath build/TestResults.xcresult \
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/tests.log
+
+      - name: Publier le journal des tests
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ matrix.runner }}
+          path: |
+            build/tests.log
+            build/TestResults.xcresult
+          retention-days: 30
