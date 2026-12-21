@@ -35,8 +35,10 @@ jobs:
 
       - name: Vérifier l'architecture et la cible macOS
         run: |
-          APP="build/app/Faucon Convert.app"
-          BIN="$APP/Contents/MacOS/Faucon Convert"
+          APP=$(find build/app -maxdepth 1 -name "*.app" | head -n1)
+          BIN=$(find "$APP/Contents/MacOS" -maxdepth 1 -type f | head -n1)
+          echo "Application : $APP"
+          echo "Exécutable : $BIN"
           echo "--- lipo -info ---"
           lipo -info "$BIN"
           lipo -info "$BIN" | grep -q "arm64" || { echo "arm64 manquant"; exit 1; }
@@ -83,14 +85,6 @@ jobs:
 
       - name: Générer le projet Xcode
         run: xcodegen generate
-
-      - name: Diagnostic -- schéma généré
-        run: |
-          SCHEME_FILE="FauconConvert.xcodeproj/xcshareddata/xcschemes/FauconConvert.xcscheme"
-          echo "--- $SCHEME_FILE ---"
-          cat "$SCHEME_FILE" || echo "fichier introuvable"
-          echo "--- xcodebuild -list ---"
-          xcodebuild -list -project FauconConvert.xcodeproj || true
 
       - name: Lancer les tests
         run: |
