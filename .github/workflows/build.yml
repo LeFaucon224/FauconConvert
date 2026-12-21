@@ -84,6 +84,14 @@ jobs:
       - name: Générer le projet Xcode
         run: xcodegen generate
 
+      - name: Diagnostic -- schéma généré
+        run: |
+          SCHEME_FILE="FauconConvert.xcodeproj/xcshareddata/xcschemes/FauconConvert.xcscheme"
+          echo "--- $SCHEME_FILE ---"
+          cat "$SCHEME_FILE" || echo "fichier introuvable"
+          echo "--- xcodebuild -list ---"
+          xcodebuild -list -project FauconConvert.xcodeproj || true
+
       - name: Lancer les tests
         run: |
           set -o pipefail
