@@ -87,6 +87,7 @@ jobs:
       - name: Lancer les tests
         run: |
           set -o pipefail
+          mkdir -p build
           xcodebuild test \
             -project FauconConvert.xcodeproj \
             -scheme FauconConvert \

@@ -71,17 +71,3 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
-
-schemes:
-  FauconConvert:
-    build:
-      targets:
-        FauconConvert: all
-        FauconConvertTests: [test]
-    test:
-      targets:
-        - FauconConvertTests
-    run:
-      config: Debug
-    archive:
-      config: Release
