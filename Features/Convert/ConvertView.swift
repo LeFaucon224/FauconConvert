@@ -4,26 +4,111 @@ struct ConvertView: View {
     @StateObject private var viewModel = ConvertViewModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(
-                title: "Convertir",
-                subtitle: viewModel.probedFile == nil ? "Aucune vidéo pour le moment" : "1 vidéo"
-            )
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ScreenHeader(
+                    title: "Convertir",
+                    subtitle: viewModel.probedFile == nil ? "Aucune vidéo pour le moment" : "1 vidéo",
+                    trailing: viewModel.probedFile == nil ? nil : AnyView(addButton)
+                )
 
-            ScrollView {
-                VStack(spacing: 16) {
-                    if let message = viewModel.errorMessage {
-                        ErrorBanner(message: message)
-                    }
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if let message = viewModel.errorMessage {
+                            ErrorBanner(message: message)
+                        }
 
-                    if let file = viewModel.probedFile {
-                        ProbedFileCard(file: file, onRemove: viewModel.reset)
-                    } else {
-                        EmptyDropZone(isProbing: viewModel.isProbing, onChooseVideos: viewModel.chooseVideo)
+                        if let file = viewModel.probedFile {
+                            ProbedFileRow(file: file, state: viewModel.conversionState, onRemove: viewModel.reset)
+                        } else {
+                            EmptyDropZone(isProbing: viewModel.isProbing, onChooseVideos: viewModel.chooseVideo)
+                        }
                     }
+                    .padding(28)
                 }
-                .padding(28)
+
+                if viewModel.probedFile != nil {
+                    Divider()
+                    bottomBar
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if viewModel.probedFile != nil {
+                Divider()
+                OutputSettingsPanel(preset: $viewModel.preset, isLocked: viewModel.isConverting)
+                    .frame(width: 280)
+            }
+        }
+    }
+
+    private var addButton: some View {
+        Button(action: viewModel.chooseVideo) {
+            Text("Ajouter des vidéos")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(FCColor.text)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isConverting)
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            HStack(spacing: 4) {
+                Text("Enregistrer dans")
+                    .foregroundColor(FCColor.textSecondary)
+                Text("Films › Convertis")
+                    .fontWeight(.semibold)
+                    .foregroundColor(FCColor.text)
+            }
+            .font(FCFont.detail)
+
+            Spacer()
+
+            actionArea
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var actionArea: some View {
+        switch viewModel.conversionState {
+        case nil, .cancelled, .failed:
+            Button(action: viewModel.convert) {
+                Text("Convertir en \(viewModel.preset.format.title)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blue))
+            }
+            .buttonStyle(.plain)
+
+        case .waiting, .running:
+            Button(action: viewModel.cancelConversion) {
+                Text("Annuler")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(FCColor.text)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+            }
+            .buttonStyle(.plain)
+
+        case .completed(let url):
+            Button(action: { viewModel.revealInFinder(url) }) {
+                Text("Afficher dans le Finder")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blue))
+            }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -42,42 +127,51 @@ private struct ErrorBanner: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: FCRadius.card)
-                .fill(FCColor.error.opacity(0.08))
-        )
+        .background(RoundedRectangle(cornerRadius: FCRadius.card).fill(FCColor.error.opacity(0.08)))
     }
 }
 
-private struct ProbedFileCard: View {
+private struct ProbedFileRow: View {
     let file: MediaFile
+    let state: ConversionState?
     let onRemove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(FCColor.blueLight)
+                .frame(width: 64, height: 48)
+                .overlay(Image(systemName: "film").foregroundColor(FCColor.blue))
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text(file.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(FCColor.text)
                     .lineLimit(1)
-                Spacer()
-                Button(action: onRemove) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(FCColor.textSecondary)
+                Text("\(file.durationText) · \(file.resolutionText) · \(file.fileSizeText)")
+                    .font(FCFont.detail)
+                    .foregroundColor(FCColor.textSecondary)
+
+                if case .running(let progress) = state {
+                    ProgressView(value: progress)
+                        .frame(maxWidth: 260)
                 }
-                .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                InfoTile(label: "Durée", value: file.durationText)
-                InfoTile(label: "Résolution", value: file.resolutionText)
-                InfoTile(label: "Taille", value: file.fileSizeText)
-                InfoTile(label: "Codec vidéo", value: file.videoCodec?.uppercased() ?? "—")
-                InfoTile(label: "Son", value: file.hasAudio ? "\(file.audioTracks.count) piste(s)" : "Aucun son")
-                InfoTile(label: "HDR", value: file.isHDR ? "Oui" : "Non")
+            Spacer(minLength: 0)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                statusLabel
+                if state == nil {
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(FCColor.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: FCRadius.card)
@@ -85,24 +179,128 @@ private struct ProbedFileCard: View {
                 .overlay(RoundedRectangle(cornerRadius: FCRadius.card).strokeBorder(FCColor.border))
         )
     }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch state {
+        case nil:
+            Text("En attente").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
+        case .waiting:
+            Text("En attente").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
+        case .running(let progress):
+            Text("\(Int((progress * 100).rounded())) %")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(FCColor.blue)
+        case .completed:
+            Text("Terminé").font(.system(size: 13, weight: .semibold)).foregroundColor(FCColor.success)
+        case .failed:
+            Text("Échec").font(.system(size: 13, weight: .semibold)).foregroundColor(FCColor.error)
+        case .cancelled:
+            Text("Annulé").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
+        }
+    }
 }
 
-private struct InfoTile: View {
-    let label: String
-    let value: String
+private struct OutputSettingsPanel: View {
+    @Binding var preset: OutputPreset
+    let isLocked: Bool
+
+    private let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(FCFont.label)
-                .foregroundColor(FCColor.textSecondary)
-            Text(value)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(FCColor.text)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Format de sortie")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(FCColor.text)
+
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(OutputFormat.allCases) { format in
+                        FormatButton(
+                            format: format,
+                            isSelected: preset.format == format,
+                            action: { preset.format = format }
+                        )
+                    }
+                }
+
+                Toggle(isOn: $preset.useDirectCopyWhenPossible) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Conversion directe")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(FCColor.text)
+                        Text("Change seulement le format quand c'est possible : très rapide, qualité intacte.")
+                            .font(FCFont.detail)
+                            .foregroundColor(FCColor.textSecondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: FCRadius.card).fill(FCColor.blueLight))
+                .disabled(isLocked)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    labeledPicker("Résolution") {
+                        Picker("", selection: $preset.resolution) {
+                            ForEach(VideoResolution.allCases) { resolution in
+                                Text(resolution.title).tag(resolution)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+
+                    labeledPicker("Codec vidéo") {
+                        Picker("", selection: $preset.videoCodec) {
+                            ForEach(VideoCodecChoice.allCases) { codec in
+                                Text(codec.title).tag(codec)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                }
+                .opacity(preset.useDirectCopyWhenPossible ? 0.4 : 1)
+                .disabled(preset.useDirectCopyWhenPossible || isLocked)
+
+                Spacer(minLength: 0)
+            }
+            .padding(20)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blueLight))
+        .background(FCColor.settingsBackground)
+    }
+
+    private func labeledPicker<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(FCFont.body)
+                .foregroundColor(FCColor.text)
+            content()
+                .pickerStyle(.menu)
+        }
+    }
+}
+
+private struct FormatButton: View {
+    let format: OutputFormat
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(format.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(isSelected ? .white : FCColor.text)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .opacity(format.isImplemented ? 1 : 0.4)
+                .background(
+                    RoundedRectangle(cornerRadius: FCRadius.button)
+                        .fill(isSelected ? FCColor.blue : FCColor.centerBackground)
+                        .overlay(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!format.isImplemented)
+        .help(format.isImplemented ? "" : "Ce format arrive à une prochaine étape")
     }
 }
 
