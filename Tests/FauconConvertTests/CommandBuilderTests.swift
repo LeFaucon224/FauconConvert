@@ -162,11 +162,13 @@ struct CommandBuilderTests {
     @Test func compressPlanUsesTheComputedBitrate() {
         var preset = CompressionPreset()
         preset.selectLevel(.balanced)
+        preset.videoCodec = .h265
         let file = makeFile(width: 1920, height: 1080)
         let plan = CommandBuilder.compressPlan(for: file, preset: preset, outputURL: output)
         let expectedBitrate = Int(CompressionEstimator.targetVideoBitrateBitsPerSecond(for: file, preset: preset))
         #expect(plan.arguments.contains("\(expectedBitrate)"))
         #expect(plan.arguments.contains("hevc_videotoolbox"))
+        #expect(plan.arguments.contains("yuv420p"))
     }
 
     @Test func fastTrimCopiesWithoutRecompressing() {

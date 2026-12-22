@@ -64,7 +64,7 @@ enum CommandBuilder {
         case .h264:
             args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
         case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
         }
         args += ["-b:v", bitrate(forHeight: targetHeight)]
 
@@ -102,7 +102,7 @@ enum CommandBuilder {
         case .h264:
             args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
         case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
         }
         args += ["-b:v", bitrate(forHeight: targetHeight)]
 
@@ -291,7 +291,7 @@ enum CommandBuilder {
         case .h264:
             args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
         case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
         }
         args += ["-b:v", bitrateString]
 
@@ -380,7 +380,7 @@ enum CommandBuilder {
         case .h264:
             args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
         case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
         }
         args += ["-b:v", bitrate(forHeight: targetHeight), "-c:a", "aac_at", "-b:a", "256k"]
         args += ["-movflags", "+faststart", path]

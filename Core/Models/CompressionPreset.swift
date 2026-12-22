@@ -35,7 +35,7 @@ struct CompressionPreset: Equatable {
     var level: CompressionLevel? = .balanced
     var targetMegabytes: Int?
     var resolution: VideoResolution = .original
-    var videoCodec: VideoCodecChoice = .h265
+    var videoCodec: VideoCodecChoice = .h264
 
     mutating func selectLevel(_ level: CompressionLevel) {
         self.level = level

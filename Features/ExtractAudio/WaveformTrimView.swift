@@ -43,12 +43,13 @@ struct WaveformTrimView: View {
                     .offset(x: startX)
 
                 handle(x: startX, width: width) { newTime in
-                    trimStart = min(newTime, trimEnd - 0.5)
+                    trimStart = max(0, min(newTime, trimEnd - 0.5))
                 }
                 handle(x: endX, width: width) { newTime in
-                    trimEnd = max(newTime, trimStart + 0.5)
+                    trimEnd = min(duration, max(newTime, trimStart + 0.5))
                 }
             }
+            .coordinateSpace(name: "waveformTrack")
         }
         .frame(height: 70)
     }
@@ -65,7 +66,7 @@ struct WaveformTrimView: View {
             .offset(x: x - handleWidth / 2)
             .contentShape(Rectangle().inset(by: -10))
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("waveformTrack"))
                     .onChanged { value in
                         let clampedX = min(max(0, value.location.x), width)
                         onDrag(duration * Double(clampedX / width))
