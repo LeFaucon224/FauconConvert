@@ -29,7 +29,7 @@ jobs:
           xcodebuild -version
 
       - name: Installer XcodeGen et les outils de compilation de FFmpeg
-        run: brew install xcodegen nasm pkg-config cmake autoconf automake libtool meson
+        run: brew install xcodegen nasm pkg-config autoconf automake libtool
 
       - name: Cache de FFmpeg
         id: cache-ffmpeg
