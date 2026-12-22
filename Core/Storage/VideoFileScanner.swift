@@ -28,11 +28,11 @@ enum VideoFileScanner {
                 )
                 while let fileURL = enumerator?.nextObject() as? URL {
                     if isAcceptedVideo(fileURL) {
-                        results.append(fileURL)
+                        results.append(fileURL.standardizedFileURL)
                     }
                 }
             } else if isAcceptedVideo(url) {
-                results.append(url)
+                results.append(url.standardizedFileURL)
             }
         }
 
