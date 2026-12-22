@@ -36,14 +36,11 @@ final class FFmpegRunner: @unchecked Sendable {
         process.standardOutput = progressPipe
         process.standardError = errorPipe
 
-        var buffer = ""
+        let lineBuffer = LineBuffer()
         progressPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            buffer += chunk
-            while let newline = buffer.firstIndex(of: "\n") {
-                let line = String(buffer[buffer.startIndex..<newline])
-                buffer.removeSubrange(buffer.startIndex...newline)
+            for line in lineBuffer.appendAndExtractLines(chunk) {
                 guard line.hasPrefix("out_time_us=") else { continue }
                 let value = line.dropFirst("out_time_us=".count)
                 guard let micros = Double(value), totalDuration > 0 else { continue }
@@ -89,5 +86,25 @@ private extension NSLock {
         lock()
         defer { unlock() }
         return body()
+    }
+}
+
+/// Accumule les octets lus sur le pipe de progression et en extrait les
+/// lignes complètes. Protégé par un verrou : le lecteur de FileHandle peut
+/// appeler cette classe depuis une file d'exécution différente.
+private final class LineBuffer: @unchecked Sendable {
+    private var buffer = ""
+    private let lock = NSLock()
+
+    func appendAndExtractLines(_ chunk: String) -> [String] {
+        lock.withLock {
+            buffer += chunk
+            var lines: [String] = []
+            while let newline = buffer.firstIndex(of: "\n") {
+                lines.append(String(buffer[buffer.startIndex..<newline]))
+                buffer.removeSubrange(buffer.startIndex...newline)
+            }
+            return lines
+        }
     }
 }
