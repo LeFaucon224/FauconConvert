@@ -44,6 +44,23 @@ targets:
         NSHumanReadableCopyright: "© LeFaucon"
         NSHighResolutionCapable: true
         ITSAppUsesNonExemptEncryption: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Vidéo
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            CFBundleTypeExtensions:
+              - mov
+              - mp4
+              - m4v
+              - mkv
+              - avi
+              - webm
+              - flv
+              - wmv
+              - 3gp
+              - mpg
+              - mpeg
+              - ts
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lefaucon.fauconconvert

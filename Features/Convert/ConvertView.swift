@@ -1,16 +1,20 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ConvertView: View {
-    @StateObject private var viewModel = ConvertViewModel()
+    @EnvironmentObject private var viewModel: ConvertViewModel
+    @State private var isDropTargeted = false
+
+    private var hasJobs: Bool { !viewModel.jobs.isEmpty }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 ScreenHeader(
                     title: "Convertir",
-                    subtitle: viewModel.probedFile == nil ? "Aucune vidéo pour le moment" : "1 vidéo",
-                    trailing: viewModel.probedFile == nil ? nil : AnyView(addButton)
+                    subtitle: subtitleText,
+                    trailing: hasJobs ? AnyView(addButton) : nil
                 )
 
                 ScrollView {
@@ -19,36 +23,66 @@ struct ConvertView: View {
                             ErrorBanner(message: message)
                         }
 
-                        if case .failed(let message) = viewModel.conversionState {
-                            ErrorBanner(message: message, isCopyable: true)
+                        ForEach(viewModel.jobs) { job in
+                            JobRow(
+                                job: job,
+                                isSelected: viewModel.selection.contains(job.id),
+                                onSelect: { viewModel.toggleSelection(job.id) },
+                                onCancel: { viewModel.cancelJob(job.id) },
+                                onPause: { viewModel.pauseJob(job.id) },
+                                onResume: { viewModel.resumeJob(job.id) },
+                                onRemove: { viewModel.removeJob(job.id) },
+                                onReveal: viewModel.revealInFinder
+                            )
                         }
 
-                        if let file = viewModel.probedFile {
-                            ProbedFileRow(file: file, state: viewModel.conversionState, onRemove: viewModel.reset)
+                        if hasJobs {
+                            MoreDropZone(isTargeted: isDropTargeted, onChooseVideos: viewModel.chooseVideos)
+                                .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
                         } else {
-                            EmptyDropZone(isProbing: viewModel.isProbing, onChooseVideos: viewModel.chooseVideo)
+                            EmptyDropZone(isProbing: viewModel.isProbing, onChooseVideos: viewModel.chooseVideos)
+                                .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
                         }
                     }
                     .padding(28)
                 }
 
-                if viewModel.probedFile != nil {
+                if hasJobs {
                     Divider()
                     bottomBar
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if viewModel.probedFile != nil {
+            if hasJobs {
                 Divider()
-                OutputSettingsPanel(preset: $viewModel.preset, isLocked: viewModel.isConverting)
+                OutputSettingsPanel(preset: presetBinding, isLocked: isAnyJobActive)
                     .frame(width: 280)
             }
         }
     }
 
+    private var presetBinding: Binding<OutputPreset> {
+        Binding(
+            get: { viewModel.sharedPreset },
+            set: { newValue in viewModel.applyToTargets { $0 = newValue } }
+        )
+    }
+
+    private var isAnyJobActive: Bool {
+        viewModel.jobs.contains { $0.state?.isActive == true }
+    }
+
+    private var subtitleText: String {
+        guard hasJobs else { return "Aucune vidéo pour le moment" }
+        let totalBytes = viewModel.jobs.reduce(Int64(0)) { $0 + $1.source.fileSize }
+        let sizeText = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+        let count = viewModel.jobs.count
+        return "\(count) vidéo\(count > 1 ? "s" : ""), \(sizeText) au total"
+    }
+
     private var addButton: some View {
-        Button(action: viewModel.chooseVideo) {
+        Button(action: viewModel.chooseVideos) {
             Text("Ajouter des vidéos")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(FCColor.text)
@@ -57,7 +91,6 @@ struct ConvertView: View {
                 .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
         }
         .buttonStyle(.plain)
-        .disabled(viewModel.isConverting)
     }
 
     private var bottomBar: some View {
@@ -73,54 +106,63 @@ struct ConvertView: View {
 
             Spacer()
 
-            actionArea
+            Button(action: viewModel.convertAll) {
+                Text("Convertir en \(viewModel.sharedPreset.format.title)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blue))
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 16)
     }
 
-    @ViewBuilder
-    private var actionArea: some View {
-        switch viewModel.conversionState {
-        case nil, .cancelled, .failed:
-            Button(action: viewModel.convert) {
-                Text("Convertir en \(viewModel.preset.format.title)")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blue))
-            }
-            .buttonStyle(.plain)
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        let collector = URLCollector()
+        let group = DispatchGroup()
 
-        case .waiting, .running:
-            Button(action: viewModel.cancelConversion) {
-                Text("Annuler")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(FCColor.text)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+        for provider in providers where provider.canLoadObject(ofClass: URL.self) {
+            group.enter()
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                if let url { collector.add(url) }
+                group.leave()
             }
-            .buttonStyle(.plain)
-
-        case .completed(let url):
-            Button(action: { viewModel.revealInFinder(url) }) {
-                Text("Afficher dans le Finder")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: FCRadius.button).fill(FCColor.blue))
-            }
-            .buttonStyle(.plain)
         }
+
+        group.notify(queue: .main) {
+            let urls = collector.urls
+            if !urls.isEmpty {
+                viewModel.addVideos(from: urls)
+            }
+        }
+        return true
+    }
+}
+
+/// Accumule les URL glissées-déposées depuis plusieurs fournisseurs
+/// asynchrones, protégé par un verrou.
+private final class URLCollector: @unchecked Sendable {
+    private var items: [URL] = []
+    private let lock = NSLock()
+
+    func add(_ url: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        items.append(url)
+    }
+
+    var urls: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
     }
 }
 
 private struct ErrorBanner: View {
     let message: String
-    var isCopyable = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -131,33 +173,22 @@ private struct ErrorBanner: View {
                 .foregroundColor(FCColor.text)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
-            if isCopyable {
-                Button(action: copyToPasteboard) {
-                    Text("Copier")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(FCColor.text)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
-                }
-                .buttonStyle(.plain)
-            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: FCRadius.card).fill(FCColor.error.opacity(0.08)))
     }
-
-    private func copyToPasteboard() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(message, forType: .string)
-    }
 }
 
-private struct ProbedFileRow: View {
-    let file: MediaFile
-    let state: ConversionState?
+private struct JobRow: View {
+    let job: ConversionJob
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onCancel: () -> Void
+    let onPause: () -> Void
+    let onResume: () -> Void
     let onRemove: () -> Void
+    let onReveal: (URL) -> Void
 
     var body: some View {
         HStack(spacing: 14) {
@@ -167,31 +198,28 @@ private struct ProbedFileRow: View {
                 .overlay(Image(systemName: "film").foregroundColor(FCColor.blue))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(file.name)
+                Text(job.source.name)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(FCColor.text)
                     .lineLimit(1)
-                Text("\(file.durationText) · \(file.resolutionText) · \(file.fileSizeText)")
+                Text("\(job.source.durationText) · \(job.source.resolutionText) · \(job.source.fileSizeText)")
                     .font(FCFont.detail)
                     .foregroundColor(FCColor.textSecondary)
 
-                if case .running(let progress) = state {
-                    ProgressView(value: progress)
-                        .frame(maxWidth: 260)
+                if case .running(let progress) = job.state {
+                    ProgressView(value: progress).frame(maxWidth: 260)
+                } else if case .paused(let progress) = job.state {
+                    ProgressView(value: progress).frame(maxWidth: 260).opacity(0.5)
+                } else if case .failed(let message) = job.state {
+                    FailureDetail(message: message)
                 }
             }
 
             Spacer(minLength: 0)
 
-            VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: 10) {
                 statusLabel
-                if state == nil {
-                    Button(action: onRemove) {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(FCColor.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                }
+                controls
             }
         }
         .padding(16)
@@ -199,21 +227,26 @@ private struct ProbedFileRow: View {
         .background(
             RoundedRectangle(cornerRadius: FCRadius.card)
                 .fill(FCColor.centerBackground)
-                .overlay(RoundedRectangle(cornerRadius: FCRadius.card).strokeBorder(FCColor.border))
+                .overlay(
+                    RoundedRectangle(cornerRadius: FCRadius.card)
+                        .strokeBorder(isSelected ? FCColor.blue : FCColor.border, lineWidth: isSelected ? 2 : 1)
+                )
         )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
     }
 
     @ViewBuilder
     private var statusLabel: some View {
-        switch state {
-        case nil:
-            Text("En attente").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
-        case .waiting:
+        switch job.state {
+        case nil, .waiting:
             Text("En attente").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
         case .running(let progress):
             Text("\(Int((progress * 100).rounded())) %")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(FCColor.blue)
+        case .paused:
+            Text("En pause").font(.system(size: 13, weight: .semibold)).foregroundColor(FCColor.textSecondary)
         case .completed:
             Text("Terminé").font(.system(size: 13, weight: .semibold)).foregroundColor(FCColor.success)
         case .failed:
@@ -221,6 +254,68 @@ private struct ProbedFileRow: View {
         case .cancelled:
             Text("Annulé").font(FCFont.detail).foregroundColor(FCColor.textSecondary)
         }
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        switch job.state {
+        case .running:
+            iconButton("pause.fill", action: onPause)
+            iconButton("xmark", action: onCancel)
+        case .paused:
+            iconButton("play.fill", action: onResume)
+            iconButton("xmark", action: onCancel)
+        case .waiting:
+            iconButton("xmark", action: onCancel)
+        case .completed(let url):
+            Button(action: { onReveal(url) }) {
+                Text("Afficher")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(FCColor.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+            }
+            .buttonStyle(.plain)
+        case nil, .failed, .cancelled:
+            iconButton("xmark.circle.fill", action: onRemove)
+        }
+    }
+
+    private func iconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(FCColor.textSecondary)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(FCColor.blueLight))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct FailureDetail: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(message)
+                .font(FCFont.detail)
+                .foregroundColor(FCColor.error)
+                .lineLimit(1)
+            Button(action: copyToPasteboard) {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 10))
+                    .foregroundColor(FCColor.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .help("Copier le détail technique")
+        }
+    }
+
+    private func copyToPasteboard() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message, forType: .string)
     }
 }
 
@@ -426,5 +521,31 @@ private struct EmptyDropZone: View {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(FCColor.fieldBorder, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
         )
+    }
+}
+
+private struct MoreDropZone: View {
+    let isTargeted: Bool
+    let onChooseVideos: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("Glissez d'autres vidéos ou un dossier entier ici")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(FCColor.text)
+            Text("MOV, MP4, M4V, MKV, AVI, WebM, FLV, WMV, 3GP, MPG, TS")
+                .font(FCFont.detail)
+                .foregroundColor(FCColor.textSecondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 110)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(isTargeted ? FCColor.blueLight : Color.clear)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(FCColor.fieldBorder, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                )
+        )
+        .onTapGesture(perform: onChooseVideos)
     }
 }

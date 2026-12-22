@@ -2,24 +2,108 @@ import Foundation
 
 /// Sépare l'interface de FFmpeg : l'interface ajoute des tâches ici et
 /// observe leur état, le moteur (FFmpegRunner) s'exécute dans des processus
-/// séparés. Une étape suivante du plan ajoutera plusieurs conversions à la fois.
+/// séparés. RG6 : 1 à 4 conversions en même temps (1 par défaut sur Mac
+/// Intel, 2 sur Apple Silicon). RG7 : l'échec d'une vidéo n'arrête pas les
+/// autres, chaque tâche a son propre processus et son propre résultat.
 actor JobQueue {
+    private struct PendingJob {
+        let job: ConversionJob
+        let continuation: AsyncStream<ConversionState>.Continuation
+    }
+
+    private var maxConcurrent: Int
+    private var activeJobIDs: Set<UUID> = []
+    private var pendingQueue: [PendingJob] = []
     private var runners: [UUID: FFmpegRunner] = [:]
+    private var continuations: [UUID: AsyncStream<ConversionState>.Continuation] = [:]
+    private var lastProgress: [UUID: Double] = [:]
+    private var pausedJobIDs: Set<UUID> = []
+
+    init(maxConcurrent: Int = JobQueue.defaultConcurrency()) {
+        self.maxConcurrent = max(1, min(4, maxConcurrent))
+    }
+
+    static func defaultConcurrency() -> Int {
+        #if arch(arm64)
+        return 2
+        #else
+        return 1
+        #endif
+    }
+
+    func setMaxConcurrent(_ value: Int) {
+        maxConcurrent = max(1, min(4, value))
+        startPendingIfPossible()
+    }
 
     func run(job: ConversionJob) -> AsyncStream<ConversionState> {
         AsyncStream { continuation in
             continuation.yield(.waiting)
-            Task {
-                await self.execute(job: job, continuation: continuation)
-            }
+            pendingQueue.append(PendingJob(job: job, continuation: continuation))
+            startPendingIfPossible()
         }
     }
 
     func cancel(jobID: UUID) {
-        runners[jobID]?.cancel()
+        if let runner = runners[jobID] {
+            runner.cancel()
+            return
+        }
+        if let index = pendingQueue.firstIndex(where: { $0.job.id == jobID }) {
+            let removed = pendingQueue.remove(at: index)
+            removed.continuation.yield(.cancelled)
+            removed.continuation.finish()
+        }
+    }
+
+    func pause(jobID: UUID) {
+        guard let runner = runners[jobID] else { return }
+        pausedJobIDs.insert(jobID)
+        runner.pause()
+        continuations[jobID]?.yield(.paused(progress: lastProgress[jobID] ?? 0))
+    }
+
+    func resume(jobID: UUID) {
+        guard let runner = runners[jobID] else { return }
+        pausedJobIDs.remove(jobID)
+        runner.resume()
+        continuations[jobID]?.yield(.running(progress: lastProgress[jobID] ?? 0))
+    }
+
+    private func startPendingIfPossible() {
+        while activeJobIDs.count < maxConcurrent, !pendingQueue.isEmpty {
+            let next = pendingQueue.removeFirst()
+            activeJobIDs.insert(next.job.id)
+            Task {
+                await self.runAndCleanup(next)
+            }
+        }
+    }
+
+    private func runAndCleanup(_ pending: PendingJob) async {
+        await execute(job: pending.job, continuation: pending.continuation)
+        activeJobIDs.remove(pending.job.id)
+        startPendingIfPossible()
+    }
+
+    nonisolated private func reportProgress(jobID: UUID, fraction: Double) {
+        Task { await self.recordProgress(jobID: jobID, fraction: fraction) }
+    }
+
+    private func recordProgress(jobID: UUID, fraction: Double) {
+        lastProgress[jobID] = fraction
+        guard !pausedJobIDs.contains(jobID) else { return }
+        continuations[jobID]?.yield(.running(progress: fraction))
     }
 
     private func execute(job: ConversionJob, continuation: AsyncStream<ConversionState>.Continuation) async {
+        continuations[job.id] = continuation
+        defer {
+            continuations[job.id] = nil
+            lastProgress[job.id] = nil
+            pausedJobIDs.remove(job.id)
+        }
+
         let outputDirectory = OutputNamer.defaultVideoOutputDirectory()
         let baseName = (job.source.name as NSString).deletingPathExtension
         let finalURL = OutputNamer.availableURL(
@@ -46,6 +130,7 @@ actor JobQueue {
 
         let runner = FFmpegRunner()
         runners[job.id] = runner
+        defer { runners[job.id] = nil }
 
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.idleSystemSleepDisabled, .userInitiated],
@@ -56,8 +141,9 @@ actor JobQueue {
         continuation.yield(.running(progress: 0))
 
         do {
-            try await runner.run(arguments: plan.arguments, totalDuration: job.source.duration) { fraction in
-                continuation.yield(.running(progress: fraction))
+            let jobID = job.id
+            try await runner.run(arguments: plan.arguments, totalDuration: job.source.duration) { [weak self] fraction in
+                self?.reportProgress(jobID: jobID, fraction: fraction)
             }
             try FileManager.default.moveItem(at: tempURL, to: finalURL)
             copyCreationDate(from: job.source.url, to: finalURL)
@@ -82,7 +168,6 @@ actor JobQueue {
             continuation.yield(.failed(message: "La conversion a échoué. Réessayez avec un autre codec.\n\nDétails : \(error.localizedDescription)"))
         }
 
-        runners[job.id] = nil
         continuation.finish()
     }
 

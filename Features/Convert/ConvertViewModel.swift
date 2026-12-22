@@ -3,87 +3,128 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class ConvertViewModel: ObservableObject {
-    @Published var probedFile: MediaFile?
+    @Published var jobs: [ConversionJob] = []
+    @Published var selection: Set<UUID> = []
     @Published var errorMessage: String?
     @Published var isProbing = false
-    @Published var preset = OutputPreset()
-    @Published var conversionState: ConversionState?
+    @Published var sharedPreset = OutputPreset()
+    @Published var maxConcurrent: Int
 
     private let ffprobe = FFprobeService()
-    private let queue = JobQueue()
-    private var currentJobID: UUID?
+    private let queue: JobQueue
 
-    private static let acceptedExtensions = [
-        "mov", "mp4", "m4v", "mkv", "avi", "webm", "flv", "wmv", "3gp", "mpg", "ts",
-    ]
-
-    var isConverting: Bool {
-        switch conversionState {
-        case .waiting, .running: return true
-        default: return false
-        }
+    init() {
+        let concurrency = JobQueue.defaultConcurrency()
+        maxConcurrent = concurrency
+        queue = JobQueue(maxConcurrent: concurrency)
     }
 
-    func chooseVideo() {
+    func chooseVideos() {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.allowedContentTypes = Self.acceptedExtensions.map { UTType(filenameExtension: $0) ?? .data }
+        panel.allowedContentTypes = VideoFileScanner.acceptedContentTypes
 
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        probe(url: url)
+        guard panel.runModal() == .OK else { return }
+        addVideos(from: panel.urls)
     }
 
-    func reset() {
-        if isConverting, let id = currentJobID {
-            Task { await queue.cancel(jobID: id) }
+    func addVideos(from urls: [URL]) {
+        let videoURLs = VideoFileScanner.collectVideoFiles(from: urls)
+        guard !videoURLs.isEmpty else {
+            errorMessage = "Aucune vidéo trouvée parmi les éléments ajoutés."
+            return
         }
-        probedFile = nil
-        errorMessage = nil
-        conversionState = nil
-        currentJobID = nil
-    }
 
-    func convert() {
-        guard let file = probedFile else { return }
         errorMessage = nil
-        let job = ConversionJob(source: file, preset: preset)
-        currentJobID = job.id
+        isProbing = true
+        let service = ffprobe
+        let preset = sharedPreset
 
         Task {
-            let stream = await queue.run(job: job)
-            for await state in stream {
-                conversionState = state
+            for url in videoURLs {
+                do {
+                    let file = try await Task.detached { try service.probe(url: url) }.value
+                    jobs.append(ConversionJob(source: file, preset: preset))
+                } catch {
+                    // Un fichier illisible ne doit pas empêcher les autres d'être ajoutés.
+                    continue
+                }
             }
+            isProbing = false
         }
     }
 
-    func cancelConversion() {
-        guard let id = currentJobID else { return }
+    func toggleSelection(_ id: UUID) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+    }
+
+    /// Le format choisi s'applique aux vidéos sélectionnées, ou à toutes si rien n'est sélectionné.
+    func applyToTargets(_ mutate: (inout OutputPreset) -> Void) {
+        mutate(&sharedPreset)
+        let targets = selection.isEmpty ? Set(jobs.map(\.id)) : selection
+        for index in jobs.indices where targets.contains(jobs[index].id) {
+            mutate(&jobs[index].preset)
+        }
+    }
+
+    func updateMaxConcurrent(_ value: Int) {
+        maxConcurrent = value
+        Task { await queue.setMaxConcurrent(value) }
+    }
+
+    func convertAll() {
+        for index in jobs.indices {
+            guard isIdle(jobs[index].state) else { continue }
+            start(jobID: jobs[index].id)
+        }
+    }
+
+    func cancelJob(_ id: UUID) {
         Task { await queue.cancel(jobID: id) }
+    }
+
+    func pauseJob(_ id: UUID) {
+        Task { await queue.pause(jobID: id) }
+    }
+
+    func resumeJob(_ id: UUID) {
+        Task { await queue.resume(jobID: id) }
+    }
+
+    func removeJob(_ id: UUID) {
+        if let job = jobs.first(where: { $0.id == id }), job.state?.isActive == true {
+            cancelJob(id)
+        }
+        jobs.removeAll { $0.id == id }
+        selection.remove(id)
     }
 
     func revealInFinder(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    private func probe(url: URL) {
-        errorMessage = nil
-        isProbing = true
-        let service = ffprobe
+    private func isIdle(_ state: ConversionState?) -> Bool {
+        switch state {
+        case nil, .cancelled, .failed: return true
+        case .waiting, .running, .paused, .completed: return false
+        }
+    }
 
+    private func start(jobID: UUID) {
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         Task {
-            do {
-                let file = try await Task.detached { try service.probe(url: url) }.value
-                probedFile = file
-                conversionState = nil
-            } catch FFprobeError.binaryNotFound {
-                errorMessage = "FFmpeg n'est pas encore inclus dans cette version de test."
-            } catch {
-                errorMessage = "Ce fichier est illisible ou incomplet."
+            let stream = await queue.run(job: job)
+            for await state in stream {
+                if let index = jobs.firstIndex(where: { $0.id == jobID }) {
+                    jobs[index].state = state
+                }
             }
-            isProbing = false
         }
     }
 }

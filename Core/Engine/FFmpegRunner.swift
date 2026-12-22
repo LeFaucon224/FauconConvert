@@ -80,6 +80,16 @@ final class FFmpegRunner: @unchecked Sendable {
             kill(pid, SIGKILL)
         }
     }
+
+    func pause() {
+        guard process.isRunning else { return }
+        kill(process.processIdentifier, SIGSTOP)
+    }
+
+    func resume() {
+        guard process.isRunning else { return }
+        kill(process.processIdentifier, SIGCONT)
+    }
 }
 
 private extension NSLock {
