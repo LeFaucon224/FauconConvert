@@ -25,9 +25,21 @@ fi
 mkdir -p build/app
 cp -R "$APP_PATH" build/app/
 APP_NAME=$(basename "$APP_PATH")
+APP_BUNDLE="build/app/$APP_NAME"
+
+if [ -d "Vendor/ffmpeg/bin" ]; then
+  echo "Inclusion de FFmpeg et ffprobe dans Contents/Helpers"
+  mkdir -p "$APP_BUNDLE/Contents/Helpers"
+  cp "Vendor/ffmpeg/bin/ffmpeg" "Vendor/ffmpeg/bin/ffprobe" "$APP_BUNDLE/Contents/Helpers/"
+  chmod +x "$APP_BUNDLE/Contents/Helpers/ffmpeg" "$APP_BUNDLE/Contents/Helpers/ffprobe"
+
+  echo "Signature ad hoc de ffmpeg et ffprobe (avant l'application)"
+  codesign --force --options runtime --sign - "$APP_BUNDLE/Contents/Helpers/ffmpeg"
+  codesign --force --options runtime --sign - "$APP_BUNDLE/Contents/Helpers/ffprobe"
+fi
 
 echo "Signature ad hoc de $APP_NAME"
-codesign --force --options runtime --sign - "build/app/$APP_NAME"
-codesign --verify --verbose "build/app/$APP_NAME"
+codesign --force --options runtime --sign - "$APP_BUNDLE"
+codesign --verify --verbose "$APP_BUNDLE"
 
 echo "Application compilée : build/app/$APP_NAME"

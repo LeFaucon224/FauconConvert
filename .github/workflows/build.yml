@@ -24,8 +24,52 @@ jobs:
           sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
           xcodebuild -version
 
-      - name: Installer XcodeGen
-        run: brew install xcodegen
+      - name: Installer XcodeGen et les outils de compilation de FFmpeg
+        run: brew install xcodegen nasm pkg-config cmake autoconf automake libtool meson
+
+      - name: Cache de FFmpeg
+        id: cache-ffmpeg
+        uses: actions/cache@v6
+        with:
+          path: Vendor/ffmpeg
+          key: ffmpeg-${{ hashFiles('Scripts/build-ffmpeg.sh') }}
+
+      - name: Compiler FFmpeg (LGPL, universel)
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: ./Scripts/build-ffmpeg.sh
+
+      - name: Vérifier FFmpeg et ffprobe
+        run: |
+          for BIN in Vendor/ffmpeg/bin/ffmpeg Vendor/ffmpeg/bin/ffprobe; do
+            echo "--- lipo -info $BIN ---"
+            lipo -info "$BIN"
+            lipo -info "$BIN" | grep -q "arm64" || { echo "arm64 manquant dans $BIN"; exit 1; }
+            lipo -info "$BIN" | grep -q "x86_64" || { echo "x86_64 manquant dans $BIN"; exit 1; }
+            echo "--- otool -L $BIN (aucune bibliothèque Homebrew attendue) ---"
+            otool -L "$BIN"
+            if otool -L "$BIN" | grep -Eq "/usr/local/|/opt/homebrew/"; then
+              echo "Une bibliothèque Homebrew est liée à $BIN"
+              exit 1
+            fi
+          done
+          echo "--- version de FFmpeg (ni --enable-gpl ni --enable-nonfree attendu) ---"
+          Vendor/ffmpeg/bin/ffmpeg -version
+          if Vendor/ffmpeg/bin/ffmpeg -version | grep -Eq "\-\-enable-gpl|\-\-enable-nonfree"; then
+            echo "FFmpeg a été compilé avec une option GPL ou non libre"
+            exit 1
+          fi
+
+      - name: Essai de FFmpeg et ffprobe sur une vidéo de test
+        run: |
+          mkdir -p build/essai-ffmpeg
+          Vendor/ffmpeg/bin/ffmpeg -y -f lavfi -i "testsrc=duration=1:size=320x240:rate=10" \
+            -f lavfi -i "sine=frequency=1000:duration=1" \
+            -c:v h264_videotoolbox -allow_sw 1 -c:a aac_at \
+            build/essai-ffmpeg/essai.mov
+          Vendor/ffmpeg/bin/ffprobe -v error -print_format json -show_format -show_streams \
+            build/essai-ffmpeg/essai.mov | tee build/essai-ffmpeg/essai.json
+          grep -q '"codec_type": "video"' build/essai-ffmpeg/essai.json
+          grep -q '"codec_type": "audio"' build/essai-ffmpeg/essai.json
 
       - name: Générer le projet Xcode
         run: xcodegen generate
