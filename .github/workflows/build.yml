@@ -12,7 +12,11 @@ concurrency:
 jobs:
   build:
     name: Compiler le .dmg
-    runs-on: macos-26
+    # La compilation vise déjà explicitement les deux architectures
+    # (-arch arm64 -arch x86_64), peu importe la machine qui compile ;
+    # macos-26-intel évite la file d'attente des machines Apple Silicon
+    # quand elle est saturée.
+    runs-on: macos-26-intel
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v7
