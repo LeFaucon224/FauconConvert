@@ -442,7 +442,6 @@ private struct FormatButton: View {
                 .foregroundColor(isSelected ? .white : FCColor.text)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .opacity(format.isImplemented ? 1 : 0.4)
                 .background(
                     RoundedRectangle(cornerRadius: FCRadius.button)
                         .fill(isSelected ? FCColor.blue : FCColor.centerBackground)
@@ -450,8 +449,6 @@ private struct FormatButton: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(!format.isImplemented)
-        .help(format.isImplemented ? "" : "Ce format arrive à une prochaine étape")
     }
 }
 

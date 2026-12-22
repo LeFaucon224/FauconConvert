@@ -1,15 +1,13 @@
 import Foundation
 
 enum OutputFormat: String, CaseIterable, Identifiable, Hashable {
-    case mp4, mov, mkv, webm, avi, gif
+    // L'ordre correspond à la grille 2 colonnes de la maquette :
+    // MP4/MKV, WebM/MOV, AVI/GIF.
+    case mp4, mkv, webm, mov, avi, gif
 
     var id: String { rawValue }
-    var title: String { rawValue.uppercased() }
+    var title: String { self == .webm ? "WebM" : rawValue.uppercased() }
     var fileExtension: String { rawValue }
-
-    /// Pour l'instant, seul MP4 est pris en charge (étape 3). Les autres
-    /// formats arrivent à l'étape 5 du plan de développement.
-    var isImplemented: Bool { self == .mp4 }
 }
 
 enum VideoResolution: String, CaseIterable, Identifiable, Hashable {

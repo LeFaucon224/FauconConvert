@@ -119,14 +119,7 @@ actor JobQueue {
             return
         }
 
-        let plan: CommandBuilder.Plan
-        do {
-            plan = try CommandBuilder.plan(for: job.source, preset: job.preset, outputURL: tempURL)
-        } catch {
-            continuation.yield(.failed(message: "Ce format n'est pas encore pris en charge."))
-            continuation.finish()
-            return
-        }
+        let plan = CommandBuilder.plan(for: job.source, preset: job.preset, outputURL: tempURL)
 
         let runner = FFmpegRunner()
         runners[job.id] = runner

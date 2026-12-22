@@ -9,25 +9,30 @@ enum CommandBuilder {
         let isDirectCopy: Bool
     }
 
-    enum BuilderError: Error {
-        case unsupportedFormat
-    }
-
-    static func plan(for source: MediaFile, preset: OutputPreset, outputURL: URL) throws -> Plan {
+    static func plan(for source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
         switch preset.format {
-        case .mp4:
-            return mp4Plan(source: source, preset: preset, outputURL: outputURL)
-        case .mov, .mkv, .webm, .avi, .gif:
-            throw BuilderError.unsupportedFormat
+        case .mp4, .mov:
+            return quickTimeFamilyPlan(source: source, preset: preset, outputURL: outputURL)
+        case .mkv:
+            return mkvPlan(source: source, preset: preset, outputURL: outputURL)
+        case .webm:
+            return webmPlan(source: source, preset: preset, outputURL: outputURL)
+        case .avi:
+            return aviPlan(source: source, preset: preset, outputURL: outputURL)
+        case .gif:
+            return gifPlan(source: source, outputURL: outputURL)
         }
     }
 
-    private static let mp4CompatibleVideoCodecs: Set<String> = ["h264", "hevc"]
+    private static let quickTimeCompatibleVideoCodecs: Set<String> = ["h264", "hevc"]
     private static let aacCodecs: Set<String> = ["aac"]
+    private static let webmCompatibleVideoCodecs: Set<String> = ["vp8", "vp9"]
+    private static let webmCompatibleAudioCodecs: Set<String> = ["opus", "vorbis"]
 
-    private static func mp4Plan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
+    /// MP4 et MOV : même famille de conteneur (H.264 ou H.265, AAC).
+    private static func quickTimeFamilyPlan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
         let path = outputURL.path
-        let videoIsCompatible = mp4CompatibleVideoCodecs.contains(source.videoCodec ?? "")
+        let videoIsCompatible = quickTimeCompatibleVideoCodecs.contains(source.videoCodec ?? "")
 
         if preset.useDirectCopyWhenPossible && videoIsCompatible {
             var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
@@ -70,6 +75,123 @@ enum CommandBuilder {
             args += ["-c:a", "aac_at", "-b:a", "256k"]
         }
         args += ["-movflags", "+faststart", path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    /// MKV accepte presque n'importe quel codec : la copie directe est donc
+    /// toujours possible, quelle que soit la vidéo d'origine.
+    private static func mkvPlan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
+        let path = outputURL.path
+
+        if preset.useDirectCopyWhenPossible {
+            var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+            if source.hasAudio {
+                args += ["-map", "0:a?"]
+            }
+            args += ["-c", "copy", path]
+            return Plan(arguments: args, isDirectCopy: true)
+        }
+
+        var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+        if source.hasAudio {
+            args += ["-map", "0:a?"]
+        }
+
+        let targetHeight = effectiveHeight(source: source, resolution: preset.resolution)
+        switch preset.videoCodec {
+        case .h264:
+            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+        case .h265:
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+        }
+        args += ["-b:v", bitrate(forHeight: targetHeight)]
+
+        if let scale = scaleFilter(source: source, resolution: preset.resolution) {
+            args += ["-vf", scale]
+        }
+        if source.hasAudio {
+            args += ["-c:a", "aac_at", "-b:a", "256k"]
+        }
+        args += [path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    /// WebM : VP9 et Opus uniquement.
+    private static func webmPlan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
+        let path = outputURL.path
+        let videoIsCompatible = webmCompatibleVideoCodecs.contains(source.videoCodec ?? "")
+
+        if preset.useDirectCopyWhenPossible && videoIsCompatible {
+            var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+            let audioIsCompatible = !source.hasAudio || source.audioTracks.allSatisfy { webmCompatibleAudioCodecs.contains($0.codec) }
+
+            if source.hasAudio {
+                args += ["-map", "0:a?"]
+            }
+            if audioIsCompatible {
+                args += ["-c", "copy"]
+            } else {
+                args += ["-c:v", "copy", "-c:a", "libopus", "-b:a", "128k"]
+            }
+            args += [path]
+            return Plan(arguments: args, isDirectCopy: true)
+        }
+
+        var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+        if source.hasAudio {
+            args += ["-map", "0:a?"]
+        }
+        args += ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1"]
+        if let scale = scaleFilter(source: source, resolution: preset.resolution) {
+            args += ["-vf", scale]
+        }
+        if source.hasAudio {
+            args += ["-c:a", "libopus", "-b:a", "128k"]
+        }
+        args += [path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    /// AVI : MPEG-4 et MP3, pour les anciens lecteurs.
+    private static func aviPlan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
+        let path = outputURL.path
+        let videoIsCompatible = source.videoCodec == "mpeg4"
+
+        if preset.useDirectCopyWhenPossible && videoIsCompatible {
+            var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+            let audioIsCompatible = !source.hasAudio || source.audioTracks.allSatisfy { $0.codec == "mp3" }
+
+            if source.hasAudio {
+                args += ["-map", "0:a?"]
+            }
+            if audioIsCompatible {
+                args += ["-c", "copy"]
+            } else {
+                args += ["-c:v", "copy", "-c:a", "libmp3lame", "-b:a", "192k"]
+            }
+            args += [path]
+            return Plan(arguments: args, isDirectCopy: true)
+        }
+
+        var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+        if source.hasAudio {
+            args += ["-map", "0:a?"]
+        }
+        args += ["-c:v", "mpeg4", "-q:v", "4"]
+        if let scale = scaleFilter(source: source, resolution: preset.resolution) {
+            args += ["-vf", scale]
+        }
+        if source.hasAudio {
+            args += ["-c:a", "libmp3lame", "-b:a", "192k"]
+        }
+        args += [path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    /// GIF : palette de 256 couleurs, jamais de son.
+    private static func gifPlan(source: MediaFile, outputURL: URL) -> Plan {
+        let filter = "fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"
+        let args = ["-y", "-i", source.url.path, "-vf", filter, "-an", outputURL.path]
         return Plan(arguments: args, isDirectCopy: false)
     }
 

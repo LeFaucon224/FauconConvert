@@ -28,62 +28,96 @@ struct CommandBuilderTests {
 
     private let output = URL(fileURLWithPath: "/tmp/out.mp4")
 
-    @Test func directCopyWhenCodecsAreCompatible() throws {
-        let plan = try CommandBuilder.plan(for: makeFile(), preset: OutputPreset(), outputURL: output)
+    @Test func directCopyWhenCodecsAreCompatible() {
+        let plan = CommandBuilder.plan(for: makeFile(), preset: OutputPreset(), outputURL: output)
         #expect(plan.isDirectCopy)
         #expect(plan.arguments.contains("copy"))
         #expect(!plan.arguments.contains("h264_videotoolbox"))
     }
 
-    @Test func reencodesAudioOnlyWhenAudioIsIncompatible() throws {
+    @Test func reencodesAudioOnlyWhenAudioIsIncompatible() {
         let file = makeFile(audioCodec: "pcm_s16le")
-        let plan = try CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
+        let plan = CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
         #expect(plan.isDirectCopy)
         #expect(plan.arguments.contains("aac_at"))
         #expect(plan.arguments.contains("copy"))
         #expect(!plan.arguments.contains("h264_videotoolbox"))
     }
 
-    @Test func recompressesWhenDirectCopyIsDisabled() throws {
+    @Test func recompressesWhenDirectCopyIsDisabled() {
         var preset = OutputPreset()
         preset.useDirectCopyWhenPossible = false
-        let plan = try CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
+        let plan = CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
         #expect(!plan.isDirectCopy)
         #expect(plan.arguments.contains("h264_videotoolbox"))
     }
 
-    @Test func recompressesWhenSourceCodecIsIncompatible() throws {
+    @Test func recompressesWhenSourceCodecIsIncompatible() {
         let file = makeFile(codec: "mpeg4")
-        let plan = try CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
+        let plan = CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
         #expect(!plan.isDirectCopy)
     }
 
-    @Test func tagsHEVCForQuickTimeCompatibility() throws {
+    @Test func tagsHEVCForQuickTimeCompatibility() {
         let file = makeFile(codec: "hevc")
-        let plan = try CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
+        let plan = CommandBuilder.plan(for: file, preset: OutputPreset(), outputURL: output)
         #expect(plan.arguments.contains("hvc1"))
     }
 
-    @Test func neverUpscalesBeyondOriginalSize() throws {
+    @Test func neverUpscalesBeyondOriginalSize() {
         var preset = OutputPreset()
         preset.useDirectCopyWhenPossible = false
         preset.resolution = .uhd4K
         let file = makeFile(width: 1280, height: 720)
-        let plan = try CommandBuilder.plan(for: file, preset: preset, outputURL: output)
+        let plan = CommandBuilder.plan(for: file, preset: preset, outputURL: output)
         #expect(!plan.arguments.contains(where: { $0.hasPrefix("scale=") }))
     }
 
-    @Test func downscalesWhenResolutionIsLower() throws {
+    @Test func downscalesWhenResolutionIsLower() {
         var preset = OutputPreset()
         preset.useDirectCopyWhenPossible = false
         preset.resolution = .hd
-        let plan = try CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
+        let plan = CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
         #expect(plan.arguments.contains("scale=-2:720"))
     }
 
-    @Test func unsupportedFormatsThrow() {
-        #expect(throws: CommandBuilder.BuilderError.self) {
-            try CommandBuilder.plan(for: makeFile(), preset: OutputPreset(format: .mkv), outputURL: output)
-        }
+    @Test func movUsesTheSameRulesAsMP4() {
+        var preset = OutputPreset(format: .mov)
+        let plan = CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
+        #expect(plan.isDirectCopy)
+        preset.useDirectCopyWhenPossible = false
+        let recompressed = CommandBuilder.plan(for: makeFile(), preset: preset, outputURL: output)
+        #expect(recompressed.arguments.contains("h264_videotoolbox"))
+    }
+
+    @Test func mkvAlwaysAllowsDirectCopyWhateverTheSourceCodec() {
+        let file = makeFile(codec: "mpeg4", audioCodec: "mp3")
+        let plan = CommandBuilder.plan(for: file, preset: OutputPreset(format: .mkv), outputURL: output)
+        #expect(plan.isDirectCopy)
+        #expect(plan.arguments.contains("copy"))
+    }
+
+    @Test func webmDirectCopyOnlyWhenAlreadyVP9Opus() {
+        let incompatible = CommandBuilder.plan(for: makeFile(codec: "h264"), preset: OutputPreset(format: .webm), outputURL: output)
+        #expect(!incompatible.isDirectCopy)
+        #expect(incompatible.arguments.contains("libvpx-vp9"))
+        #expect(incompatible.arguments.contains("libopus"))
+
+        let compatibleFile = makeFile(codec: "vp9", audioCodec: "opus")
+        let compatible = CommandBuilder.plan(for: compatibleFile, preset: OutputPreset(format: .webm), outputURL: output)
+        #expect(compatible.isDirectCopy)
+    }
+
+    @Test func aviUsesMPEG4AndMP3WhenRecompressing() {
+        let plan = CommandBuilder.plan(for: makeFile(codec: "h264"), preset: OutputPreset(format: .avi), outputURL: output)
+        #expect(!plan.isDirectCopy)
+        #expect(plan.arguments.contains("mpeg4"))
+        #expect(plan.arguments.contains("libmp3lame"))
+    }
+
+    @Test func gifHasNoAudioAndUsesAPalette() {
+        let plan = CommandBuilder.plan(for: makeFile(), preset: OutputPreset(format: .gif), outputURL: output)
+        #expect(plan.arguments.contains("-an"))
+        #expect(plan.arguments.contains(where: { $0.contains("palettegen") }))
     }
 }
