@@ -32,10 +32,14 @@ enum OutputNamer {
         return candidate
     }
 
+    /// Garde l'extension finale (ex. mp4) : FFmpeg devine le format de sortie
+    /// d'après l'extension du nom de fichier, un « .tmp » le ferait échouer
+    /// (« Unable to choose an output format »).
     static func temporaryURL(for finalURL: URL) -> URL {
+        let ext = finalURL.pathExtension
         let name = finalURL.deletingPathExtension().lastPathComponent
         return finalURL.deletingLastPathComponent()
             .appendingPathComponent(".\(name)-\(UUID().uuidString.prefix(8))")
-            .appendingPathExtension("tmp")
+            .appendingPathExtension(ext)
     }
 }

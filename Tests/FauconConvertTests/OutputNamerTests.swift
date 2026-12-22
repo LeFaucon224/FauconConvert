@@ -22,6 +22,13 @@ struct OutputNamerTests {
         #expect(url.lastPathComponent == "Video (3).mp4")
     }
 
+    @Test func temporaryURLKeepsTheFinalExtension() {
+        let finalURL = URL(fileURLWithPath: "/tmp/Convertis/Video.mp4")
+        let tempURL = OutputNamer.temporaryURL(for: finalURL)
+        #expect(tempURL.pathExtension == "mp4")
+        #expect(tempURL.lastPathComponent.hasPrefix("."))
+    }
+
     private func makeTempDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
