@@ -55,7 +55,12 @@ struct VideoFileScannerTests {
     }
 
     private func makeTempDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // /var est un lien symbolique vers /private/var : sans résoudre ce
+        // lien ici, les chemins renvoyés par FileManager.enumerator (qui,
+        // lui, résout le lien) ne correspondraient jamais littéralement.
+        let directory = FileManager.default.temporaryDirectory
+            .resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
