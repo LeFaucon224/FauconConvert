@@ -27,6 +27,7 @@ final class FFmpegRunner: @unchecked Sendable {
         guard FileManager.default.fileExists(atPath: binaryURL.path) else {
             throw FFmpegRunnerError.binaryNotFound
         }
+        QuarantineRemover.clearQuarantine(at: binaryURL)
 
         process.executableURL = binaryURL
         process.arguments = arguments + ["-progress", "pipe:1", "-nostats"]

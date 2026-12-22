@@ -68,9 +68,18 @@ actor JobQueue {
         } catch FFmpegRunnerError.binaryNotFound {
             try? FileManager.default.removeItem(at: tempURL)
             continuation.yield(.failed(message: "FFmpeg n'est pas encore inclus dans cette version de test."))
+        } catch FFmpegRunnerError.failed(let detail) {
+            try? FileManager.default.removeItem(at: tempURL)
+            let summary = "La conversion a échoué. Réessayez avec un autre codec."
+            let relevantLines = detail
+                .split(separator: "\n")
+                .filter { !$0.isEmpty }
+                .suffix(5)
+                .joined(separator: "\n")
+            continuation.yield(.failed(message: "\(summary)\n\nDétails : \(relevantLines.isEmpty ? detail : relevantLines)"))
         } catch {
             try? FileManager.default.removeItem(at: tempURL)
-            continuation.yield(.failed(message: "La conversion a échoué. Réessayez avec un autre codec."))
+            continuation.yield(.failed(message: "La conversion a échoué. Réessayez avec un autre codec.\n\nDétails : \(error.localizedDescription)"))
         }
 
         runners[job.id] = nil

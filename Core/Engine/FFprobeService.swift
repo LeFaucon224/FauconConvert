@@ -23,6 +23,7 @@ final class FFprobeService: Sendable {
         guard FileManager.default.fileExists(atPath: binaryURL.path) else {
             throw FFprobeError.binaryNotFound
         }
+        QuarantineRemover.clearQuarantine(at: binaryURL)
 
         let process = Process()
         process.executableURL = binaryURL

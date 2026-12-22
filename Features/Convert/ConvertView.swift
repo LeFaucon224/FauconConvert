@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ConvertView: View {
@@ -16,6 +17,10 @@ struct ConvertView: View {
                     VStack(spacing: 16) {
                         if let message = viewModel.errorMessage {
                             ErrorBanner(message: message)
+                        }
+
+                        if case .failed(let message) = viewModel.conversionState {
+                            ErrorBanner(message: message, isCopyable: true)
                         }
 
                         if let file = viewModel.probedFile {
@@ -115,19 +120,37 @@ struct ConvertView: View {
 
 private struct ErrorBanner: View {
     let message: String
+    var isCopyable = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(FCColor.error)
             Text(message)
                 .font(FCFont.body)
                 .foregroundColor(FCColor.text)
+                .textSelection(.enabled)
             Spacer(minLength: 0)
+            if isCopyable {
+                Button(action: copyToPasteboard) {
+                    Text("Copier")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(FCColor.text)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: FCRadius.card).fill(FCColor.error.opacity(0.08)))
+    }
+
+    private func copyToPasteboard() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message, forType: .string)
     }
 }
 
@@ -241,21 +264,17 @@ private struct OutputSettingsPanel: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     labeledPicker("Résolution") {
-                        Picker("", selection: $preset.resolution) {
-                            ForEach(VideoResolution.allCases) { resolution in
-                                Text(resolution.title).tag(resolution)
-                            }
-                        }
-                        .labelsHidden()
+                        DropdownField(
+                            options: VideoResolution.allCases.map { ($0, $0.title) },
+                            selection: $preset.resolution
+                        )
                     }
 
                     labeledPicker("Codec vidéo") {
-                        Picker("", selection: $preset.videoCodec) {
-                            ForEach(VideoCodecChoice.allCases) { codec in
-                                Text(codec.title).tag(codec)
-                            }
-                        }
-                        .labelsHidden()
+                        DropdownField(
+                            options: VideoCodecChoice.allCases.map { ($0, $0.title) },
+                            selection: $preset.videoCodec
+                        )
                     }
                 }
                 .opacity(preset.useDirectCopyWhenPossible ? 0.4 : 1)
@@ -274,8 +293,45 @@ private struct OutputSettingsPanel: View {
                 .font(FCFont.body)
                 .foregroundColor(FCColor.text)
             content()
-                .pickerStyle(.menu)
         }
+    }
+}
+
+/// Remplace Picker(.menu) : sur certains réglages, son texte sélectionné ne
+/// s'affichait pas (menu déroulant vide). Ce menu personnalisé affiche
+/// toujours le libellé choisi, dans un style qui suit la charte graphique.
+private struct DropdownField<Value: Hashable>: View {
+    let options: [(Value, String)]
+    @Binding var selection: Value
+
+    private var selectedTitle: String {
+        options.first(where: { $0.0 == selection })?.1 ?? ""
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(options, id: \.0) { option in
+                Button(option.1) { selection = option.0 }
+            }
+        } label: {
+            HStack {
+                Text(selectedTitle)
+                    .font(FCFont.body)
+                    .foregroundColor(FCColor.text)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(FCColor.textSecondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: FCRadius.button)
+                    .fill(FCColor.centerBackground)
+                    .overlay(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
+            )
+        }
+        .menuStyle(.borderlessButton)
     }
 }
 
