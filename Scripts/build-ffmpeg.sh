@@ -61,7 +61,11 @@ for ARCH in arm64 x86_64; do
   export CFLAGS="-arch $ARCH -mmacosx-version-min=$DEPLOYMENT_TARGET -isysroot $SDK_PATH -O2"
   export CXXFLAGS="$CFLAGS"
   export LDFLAGS="-arch $ARCH -mmacosx-version-min=$DEPLOYMENT_TARGET -isysroot $SDK_PATH"
-  export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
+  # PKG_CONFIG_LIBDIR (et non PKG_CONFIG_PATH) remplace entièrement les chemins
+  # par défaut de pkg-config : sans cela, les paquets Homebrew du système
+  # (X11, etc.) restent visibles et se glissent dans l'exécutable final.
+  export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
+  unset PKG_CONFIG_PATH
   export PKG_CONFIG="pkg-config --static"
 
   # --- libogg ---
@@ -155,6 +159,7 @@ for ARCH in arm64 x86_64; do
       --pkg-config-flags="--static" \
       --disable-doc --disable-ffplay --disable-network \
       --disable-shared --enable-static \
+      --disable-xlib --disable-sdl2 \
       --enable-videotoolbox --enable-audiotoolbox \
       --enable-libmp3lame --enable-libvpx --enable-libopus \
       --enable-libvorbis --enable-libzimg
