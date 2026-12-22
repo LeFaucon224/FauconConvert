@@ -44,17 +44,6 @@ fetch "https://downloads.sourceforge.net/project/lame/lame/$LAME_VERSION/lame-$L
 fetch "https://github.com/webmproject/libvpx/archive/refs/tags/v$VPX_VERSION.tar.gz" "$DOWNLOADS/libvpx.tar.gz"
 fetch "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-$ZIMG_VERSION.tar.gz" "$DOWNLOADS/zimg.tar.gz"
 
-# config.guess / config.sub à jour : les copies fournies dans certaines archives
-# ne reconnaissent pas toujours Apple Silicon.
-fetch "https://cgit.git.savannah.gnu.org/cgit/config.git/plain/config.guess" "$DOWNLOADS/config.guess"
-fetch "https://cgit.git.savannah.gnu.org/cgit/config.git/plain/config.sub" "$DOWNLOADS/config.sub"
-chmod +x "$DOWNLOADS/config.guess" "$DOWNLOADS/config.sub"
-
-refresh_config_scripts() {
-  find . -name "config.guess" -exec cp "$DOWNLOADS/config.guess" {} \;
-  find . -name "config.sub" -exec cp "$DOWNLOADS/config.sub" {} \;
-}
-
 for ARCH in arm64 x86_64; do
   log "Architecture $ARCH"
   PREFIX="$WORK/install-$ARCH"
@@ -80,7 +69,6 @@ for ARCH in arm64 x86_64; do
   tar -xzf "$DOWNLOADS/ogg.tar.gz" -C "$SRC"
   (
     cd "$SRC/ogg-$OGG_VERSION"
-    refresh_config_scripts
     ./autogen.sh
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static
     make -j"$JOBS"
@@ -92,7 +80,6 @@ for ARCH in arm64 x86_64; do
   tar -xzf "$DOWNLOADS/vorbis.tar.gz" -C "$SRC"
   (
     cd "$SRC/vorbis-$VORBIS_VERSION"
-    refresh_config_scripts
     ./autogen.sh
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static \
       --with-ogg="$PREFIX"
@@ -105,7 +92,6 @@ for ARCH in arm64 x86_64; do
   tar -xzf "$DOWNLOADS/opus.tar.gz" -C "$SRC"
   (
     cd "$SRC/opus-$OPUS_VERSION"
-    refresh_config_scripts
     ./autogen.sh
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static \
       --disable-doc --disable-extra-programs
@@ -118,7 +104,6 @@ for ARCH in arm64 x86_64; do
   tar -xzf "$DOWNLOADS/lame.tar.gz" -C "$SRC"
   (
     cd "$SRC/lame-$LAME_VERSION"
-    refresh_config_scripts
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static \
       --disable-frontend --disable-decoder
     make -j"$JOBS"
@@ -143,7 +128,6 @@ for ARCH in arm64 x86_64; do
   tar -xzf "$DOWNLOADS/zimg.tar.gz" -C "$SRC"
   (
     cd "$SRC/zimg-release-$ZIMG_VERSION"
-    refresh_config_scripts
     ./autogen.sh
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static
     make -j"$JOBS"
