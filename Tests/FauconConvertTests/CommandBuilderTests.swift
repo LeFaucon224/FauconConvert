@@ -120,4 +120,42 @@ struct CommandBuilderTests {
         #expect(plan.arguments.contains("-an"))
         #expect(plan.arguments.contains(where: { $0.contains("palettegen") }))
     }
+
+    @Test func removeAudioAlwaysCopiesTheImage() {
+        let plan = CommandBuilder.removeAudioPlan(for: makeFile(), outputURL: output)
+        #expect(plan.isDirectCopy)
+        #expect(plan.arguments.contains("copy"))
+        #expect(plan.arguments.contains("-an"))
+        #expect(!plan.arguments.contains(where: { $0.contains("videotoolbox") }))
+    }
+
+    @Test func audioPlanSelectsTheChosenTrack() {
+        var preset = AudioOutputPreset()
+        preset.trackIndex = 2
+        let plan = CommandBuilder.audioPlan(for: makeFile(), preset: preset, trimRange: nil, outputURL: output)
+        #expect(plan.arguments.contains("0:a:2"))
+        #expect(plan.arguments.contains("-vn"))
+    }
+
+    @Test func audioPlanAppliesTrimAsStartAndDuration() {
+        let plan = CommandBuilder.audioPlan(for: makeFile(), preset: AudioOutputPreset(), trimRange: 10...25, outputURL: output)
+        #expect(plan.arguments.contains("10.0"))
+        #expect(plan.arguments.contains("15.0"))
+    }
+
+    @Test func audioPlanUsesTheRightEncoderPerFormat() {
+        var preset = AudioOutputPreset()
+        preset.format = .flac
+        let plan = CommandBuilder.audioPlan(for: makeFile(), preset: preset, trimRange: nil, outputURL: output)
+        #expect(plan.arguments.contains("flac"))
+        #expect(!plan.arguments.contains("-b:a"))
+    }
+
+    @Test func audioPlanSkipsFiltersWhenNormalizeAndFadeAreOff() {
+        var preset = AudioOutputPreset()
+        preset.normalizeVolume = false
+        preset.fadeInOut = false
+        let plan = CommandBuilder.audioPlan(for: makeFile(), preset: preset, trimRange: nil, outputURL: output)
+        #expect(!plan.arguments.contains("-af"))
+    }
 }

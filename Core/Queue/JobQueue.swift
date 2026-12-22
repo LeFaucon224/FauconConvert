@@ -104,11 +104,10 @@ actor JobQueue {
             pausedJobIDs.remove(job.id)
         }
 
-        let outputDirectory = OutputNamer.defaultVideoOutputDirectory()
-        let baseName = (job.source.name as NSString).deletingPathExtension
+        let outputDirectory = job.operation.outputDirectory
         let finalURL = OutputNamer.availableURL(
-            baseName: baseName,
-            extension: job.preset.format.fileExtension,
+            baseName: job.operation.baseName(for: job.source),
+            extension: job.operation.fileExtension(for: job.source),
             in: outputDirectory
         )
         let tempURL = OutputNamer.temporaryURL(for: finalURL)
@@ -119,7 +118,7 @@ actor JobQueue {
             return
         }
 
-        let plan = CommandBuilder.plan(for: job.source, preset: job.preset, outputURL: tempURL)
+        let plan = job.operation.plan(for: job.source, outputURL: tempURL)
 
         let runner = FFmpegRunner()
         runners[job.id] = runner

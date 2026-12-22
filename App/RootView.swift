@@ -35,8 +35,8 @@ struct RootView: View {
         case .compress: PlaceholderView(item: item)
         case .trim: PlaceholderView(item: item)
         case .merge: PlaceholderView(item: item)
-        case .extractAudio: PlaceholderView(item: item)
-        case .removeAudio: PlaceholderView(item: item)
+        case .extractAudio: ExtractAudioView()
+        case .removeAudio: RemoveAudioView()
         case .history: PlaceholderView(item: item)
         case .settings: PlaceholderView(item: item)
         }

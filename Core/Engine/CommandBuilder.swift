@@ -195,6 +195,62 @@ enum CommandBuilder {
         return Plan(arguments: args, isDirectCopy: false)
     }
 
+    /// Retirer le son : crée une copie muette, sans jamais recompresser
+    /// l'image (le conteneur de sortie est toujours celui d'origine).
+    static func removeAudioPlan(for source: MediaFile, outputURL: URL) -> Plan {
+        let args = ["-y", "-i", source.url.path, "-map", "0:v:0", "-c", "copy", "-an", outputURL.path]
+        return Plan(arguments: args, isDirectCopy: true)
+    }
+
+    /// Extraire le son : la piste choisie, éventuellement découpée, avec
+    /// équilibrage du volume et fondu facultatifs.
+    static func audioPlan(
+        for source: MediaFile,
+        preset: AudioOutputPreset,
+        trimRange: ClosedRange<Double>?,
+        outputURL: URL
+    ) -> Plan {
+        var args = ["-y"]
+        if let range = trimRange {
+            args += ["-ss", String(range.lowerBound)]
+        }
+        args += ["-i", source.url.path]
+        if let range = trimRange {
+            args += ["-t", String(range.upperBound - range.lowerBound)]
+        }
+        args += ["-vn", "-map", "0:a:\(preset.trackIndex)"]
+
+        var filters: [String] = []
+        if preset.normalizeVolume {
+            filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+        }
+        if preset.fadeInOut {
+            let duration = (trimRange.map { $0.upperBound - $0.lowerBound }) ?? source.duration
+            let fadeOutStart = max(duration - 2, 0)
+            filters.append("afade=t=in:st=0:d=2")
+            filters.append("afade=t=out:st=\(fadeOutStart):d=2")
+        }
+        if !filters.isEmpty {
+            args += ["-af", filters.joined(separator: ",")]
+            args += ["-ar", "48000"]
+        }
+
+        switch preset.format {
+        case .mp3:
+            args += ["-c:a", "libmp3lame", "-b:a", "\(preset.bitrateKbps)k"]
+        case .m4a, .aac:
+            args += ["-c:a", "aac_at", "-b:a", "\(preset.bitrateKbps)k"]
+        case .wav:
+            args += ["-c:a", preset.bitDepth >= 24 ? "pcm_s24le" : "pcm_s16le"]
+        case .flac:
+            args += ["-c:a", "flac"]
+        case .ogg:
+            args += ["-c:a", "libvorbis", "-b:a", "\(preset.bitrateKbps)k"]
+        }
+        args += [outputURL.path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
     /// L'image n'est jamais agrandie au-delà de sa taille d'origine.
     private static func scaleFilter(source: MediaFile, resolution: VideoResolution) -> String? {
         guard let targetHeight = resolution.targetHeight, source.height > targetHeight else { return nil }

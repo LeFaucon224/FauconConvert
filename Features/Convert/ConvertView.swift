@@ -142,25 +142,6 @@ struct ConvertView: View {
     }
 }
 
-/// Accumule les URL glissées-déposées depuis plusieurs fournisseurs
-/// asynchrones, protégé par un verrou.
-private final class URLCollector: @unchecked Sendable {
-    private var items: [URL] = []
-    private let lock = NSLock()
-
-    func add(_ url: URL) {
-        lock.lock()
-        defer { lock.unlock() }
-        items.append(url)
-    }
-
-    var urls: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return items
-    }
-}
-
 private struct ErrorBanner: View {
     let message: String
 
@@ -334,8 +315,8 @@ private struct OutputSettingsPanel: View {
 
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(OutputFormat.allCases) { format in
-                        FormatButton(
-                            format: format,
+                        SegmentedChoiceButton(
+                            title: format.title,
                             isSelected: preset.format == format,
                             action: { preset.format = format }
                         )
@@ -389,66 +370,6 @@ private struct OutputSettingsPanel: View {
                 .foregroundColor(FCColor.text)
             content()
         }
-    }
-}
-
-/// Remplace Picker(.menu) : sur certains réglages, son texte sélectionné ne
-/// s'affichait pas (menu déroulant vide). Ce menu personnalisé affiche
-/// toujours le libellé choisi, dans un style qui suit la charte graphique.
-private struct DropdownField<Value: Hashable>: View {
-    let options: [(Value, String)]
-    @Binding var selection: Value
-
-    private var selectedTitle: String {
-        options.first(where: { $0.0 == selection })?.1 ?? ""
-    }
-
-    var body: some View {
-        Menu {
-            ForEach(options, id: \.0) { option in
-                Button(option.1) { selection = option.0 }
-            }
-        } label: {
-            HStack {
-                Text(selectedTitle)
-                    .font(FCFont.body)
-                    .foregroundColor(FCColor.text)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(FCColor.textSecondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: FCRadius.button)
-                    .fill(FCColor.centerBackground)
-                    .overlay(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
-            )
-        }
-        .menuStyle(.borderlessButton)
-    }
-}
-
-private struct FormatButton: View {
-    let format: OutputFormat
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(format.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(isSelected ? .white : FCColor.text)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: FCRadius.button)
-                        .fill(isSelected ? FCColor.blue : FCColor.centerBackground)
-                        .overlay(RoundedRectangle(cornerRadius: FCRadius.button).strokeBorder(FCColor.fieldBorder))
-                )
-        }
-        .buttonStyle(.plain)
     }
 }
 

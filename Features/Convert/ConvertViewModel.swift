@@ -46,7 +46,7 @@ final class ConvertViewModel: ObservableObject {
             for url in videoURLs {
                 do {
                     let file = try await Task.detached { try service.probe(url: url) }.value
-                    jobs.append(ConversionJob(source: file, preset: preset))
+                    jobs.append(ConversionJob(source: file, operation: .convert(preset)))
                 } catch {
                     // Un fichier illisible ne doit pas empêcher les autres d'être ajoutés.
                     continue
@@ -69,7 +69,9 @@ final class ConvertViewModel: ObservableObject {
         mutate(&sharedPreset)
         let targets = selection.isEmpty ? Set(jobs.map(\.id)) : selection
         for index in jobs.indices where targets.contains(jobs[index].id) {
-            mutate(&jobs[index].preset)
+            guard case .convert(var preset) = jobs[index].operation else { continue }
+            mutate(&preset)
+            jobs[index].operation = .convert(preset)
         }
     }
 
