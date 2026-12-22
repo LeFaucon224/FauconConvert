@@ -24,10 +24,12 @@ enum ConversionOperation {
     /// Garde toujours le conteneur d'origine (jamais de recompression de l'image).
     case removeAudio(nameSuffix: String)
     case extractAudio(AudioOutputPreset, trimRange: ClosedRange<Double>?)
+    case compress(CompressionPreset)
+    case trim(TrimPreset)
 
     var outputDirectory: URL {
         switch self {
-        case .convert, .removeAudio:
+        case .convert, .removeAudio, .compress, .trim:
             return OutputNamer.defaultVideoOutputDirectory()
         case .extractAudio:
             return OutputNamer.defaultAudioOutputDirectory()
@@ -39,6 +41,8 @@ enum ConversionOperation {
         case .convert(let preset): return preset.format.fileExtension
         case .removeAudio: return source.url.pathExtension.lowercased()
         case .extractAudio(let preset, _): return preset.format.fileExtension
+        case .compress: return source.url.pathExtension.lowercased()
+        case .trim(let preset): return preset.format.fileExtension
         }
     }
 
@@ -58,6 +62,10 @@ enum ConversionOperation {
             return CommandBuilder.removeAudioPlan(for: source, outputURL: outputURL)
         case .extractAudio(let preset, let trimRange):
             return CommandBuilder.audioPlan(for: source, preset: preset, trimRange: trimRange, outputURL: outputURL)
+        case .compress(let preset):
+            return CommandBuilder.compressPlan(for: source, preset: preset, outputURL: outputURL)
+        case .trim(let preset):
+            return CommandBuilder.trimPlan(for: source, preset: preset, outputURL: outputURL)
         }
     }
 }

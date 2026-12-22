@@ -158,4 +158,50 @@ struct CommandBuilderTests {
         let plan = CommandBuilder.audioPlan(for: makeFile(), preset: preset, trimRange: nil, outputURL: output)
         #expect(!plan.arguments.contains("-af"))
     }
+
+    @Test func compressPlanUsesTheComputedBitrate() {
+        var preset = CompressionPreset()
+        preset.selectLevel(.balanced)
+        let file = makeFile(width: 1920, height: 1080)
+        let plan = CommandBuilder.compressPlan(for: file, preset: preset, outputURL: output)
+        let expectedBitrate = Int(CompressionEstimator.targetVideoBitrateBitsPerSecond(for: file, preset: preset))
+        #expect(plan.arguments.contains("\(expectedBitrate)"))
+        #expect(plan.arguments.contains("hevc_videotoolbox"))
+    }
+
+    @Test func fastTrimCopiesWithoutRecompressing() {
+        let preset = TrimPreset(range: 5...15, cutType: .fast)
+        let plan = CommandBuilder.trimPlan(for: makeFile(), preset: preset, outputURL: output)
+        #expect(plan.isDirectCopy)
+        #expect(plan.arguments.contains("copy"))
+        #expect(plan.arguments.contains("5.0"))
+        #expect(plan.arguments.contains("15.0"))
+    }
+
+    @Test func preciseTrimRecompresses() {
+        let preset = TrimPreset(range: 5...15, cutType: .precise)
+        let plan = CommandBuilder.trimPlan(for: makeFile(), preset: preset, outputURL: output)
+        #expect(!plan.isDirectCopy)
+        #expect(plan.arguments.contains("h264_videotoolbox"))
+    }
+
+    @Test func mergeConcatenatesDirectlyWhenSourcesMatch() throws {
+        let sources = [makeFile(), makeFile()]
+        let listURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: listURL) }
+        let plan = CommandBuilder.mergePlan(sources: sources, preset: MergePreset(), outputURL: output, concatListURL: listURL)
+        #expect(plan.isDirectCopy)
+        #expect(plan.arguments.contains("concat"))
+        #expect(FileManager.default.fileExists(atPath: listURL.path))
+    }
+
+    @Test func mergeRecompressesWithFilterGraphWhenSizesDiffer() throws {
+        let sources = [makeFile(height: 1080), makeFile(height: 720)]
+        let listURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: listURL) }
+        let plan = CommandBuilder.mergePlan(sources: sources, preset: MergePreset(), outputURL: output, concatListURL: listURL)
+        #expect(!plan.isDirectCopy)
+        #expect(plan.arguments.contains("-filter_complex"))
+        #expect(plan.arguments.contains(where: { $0.contains("concat=n=2") }))
+    }
 }

@@ -273,4 +273,124 @@ enum CommandBuilder {
         default: return "2500k"
         }
     }
+
+    /// Compresser : un niveau (Légère/Équilibrée/Forte) ou une taille
+    /// maximale, convertis en débit vidéo visé par CompressionEstimator. Le
+    /// conteneur de sortie reste celui d'origine.
+    static func compressPlan(for source: MediaFile, preset: CompressionPreset, outputURL: URL) -> Plan {
+        let path = outputURL.path
+        let bitrateBits = CompressionEstimator.targetVideoBitrateBitsPerSecond(for: source, preset: preset)
+        let bitrateString = "\(Int(bitrateBits))"
+
+        var args = ["-y", "-i", source.url.path, "-map", "0:v:0"]
+        if source.hasAudio {
+            args += ["-map", "0:a?"]
+        }
+
+        switch preset.videoCodec {
+        case .h264:
+            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+        case .h265:
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+        }
+        args += ["-b:v", bitrateString]
+
+        if let scale = scaleFilter(source: source, resolution: preset.resolution) {
+            args += ["-vf", scale]
+        }
+        if source.hasAudio {
+            args += ["-c:a", "aac_at", "-b:a", "256k"]
+        }
+        args += ["-movflags", "+faststart", path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    /// Découper : rapide (coupe à l'image clé, sans recompression) ou
+    /// précise (recompression pour une coupe à l'image exacte).
+    static func trimPlan(for source: MediaFile, preset: TrimPreset, outputURL: URL) -> Plan {
+        let path = outputURL.path
+        let start = String(preset.range.lowerBound)
+        let end = String(preset.range.upperBound)
+
+        switch preset.cutType {
+        case .fast:
+            let args = ["-y", "-ss", start, "-to", end, "-i", source.url.path, "-map", "0", "-c", "copy", path]
+            return Plan(arguments: args, isDirectCopy: true)
+
+        case .precise:
+            var args = ["-y", "-i", source.url.path, "-ss", start, "-to", end, "-map", "0:v:0"]
+            if source.hasAudio {
+                args += ["-map", "0:a?"]
+            }
+            let targetHeight = effectiveHeight(source: source, resolution: .original)
+            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-b:v", bitrate(forHeight: targetHeight)]
+            if source.hasAudio {
+                args += ["-c:a", "aac_at", "-b:a", "256k"]
+            }
+            args += ["-movflags", "+faststart", path]
+            return Plan(arguments: args, isDirectCopy: false)
+        }
+    }
+
+    /// Fusionner : assemblage direct (concat demuxer) si même codec, taille
+    /// et cadence, sinon recompression à la taille de la première vidéo
+    /// (avec bandes noires si besoin) via un filtre concat.
+    static func mergePlan(sources: [MediaFile], preset: MergePreset, outputURL: URL, concatListURL: URL) -> Plan {
+        let path = outputURL.path
+
+        if MergeCompatibility.canConcatenateDirectly(sources) {
+            let listContent = sources.map { "file '\($0.url.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
+                .joined(separator: "\n")
+            try? listContent.write(to: concatListURL, atomically: true, encoding: .utf8)
+            let args = ["-y", "-f", "concat", "-safe", "0", "-i", concatListURL.path, "-c", "copy", path]
+            return Plan(arguments: args, isDirectCopy: true)
+        }
+
+        let targetHeight = preset.resolution.targetHeight ?? sources.first?.height ?? 1080
+        let targetWidth = evenWidth(forHeight: targetHeight, matching: sources.first)
+
+        var args = ["-y"]
+        for source in sources {
+            args += ["-i", source.url.path]
+        }
+
+        var filterParts: [String] = []
+        var concatInputs = ""
+        for (index, source) in sources.enumerated() {
+            filterParts.append(
+                "[\(index):v]scale=\(targetWidth):\(targetHeight):force_original_aspect_ratio=decrease," +
+                    "pad=\(targetWidth):\(targetHeight):(ow-iw)/2:(oh-ih)/2,setsar=1[v\(index)]"
+            )
+            concatInputs += "[v\(index)]"
+            if source.hasAudio {
+                concatInputs += "[\(index):a]"
+            } else {
+                filterParts.append(
+                    "anullsrc=channel_layout=stereo:sample_rate=48000:d=\(source.duration)[silence\(index)]"
+                )
+                concatInputs += "[silence\(index)]"
+            }
+        }
+        filterParts.append("\(concatInputs)concat=n=\(sources.count):v=1:a=1[outv][outa]")
+
+        args += ["-filter_complex", filterParts.joined(separator: ";")]
+        args += ["-map", "[outv]", "-map", "[outa]"]
+
+        switch preset.videoCodec {
+        case .h264:
+            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+        case .h265:
+            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"]
+        }
+        args += ["-b:v", bitrate(forHeight: targetHeight), "-c:a", "aac_at", "-b:a", "256k"]
+        args += ["-movflags", "+faststart", path]
+        return Plan(arguments: args, isDirectCopy: false)
+    }
+
+    private static func evenWidth(forHeight height: Int, matching source: MediaFile?) -> Int {
+        guard let source, source.height > 0 else { return height * 16 / 9 }
+        let ratio = Double(source.width) / Double(source.height)
+        let width = Int((Double(height) * ratio).rounded())
+        return width % 2 == 0 ? width : width + 1
+    }
 }

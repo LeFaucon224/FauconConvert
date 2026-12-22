@@ -32,9 +32,9 @@ struct RootView: View {
     private func content(for item: NavigationItem) -> some View {
         switch item {
         case .convert: ConvertView()
-        case .compress: PlaceholderView(item: item)
-        case .trim: PlaceholderView(item: item)
-        case .merge: PlaceholderView(item: item)
+        case .compress: CompressView()
+        case .trim: TrimView()
+        case .merge: MergeView()
         case .extractAudio: ExtractAudioView()
         case .removeAudio: RemoveAudioView()
         case .history: PlaceholderView(item: item)
