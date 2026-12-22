@@ -8,7 +8,7 @@ enum FFprobeError: Error {
 
 /// Lance ffprobe (jamais via un shell, toujours un tableau d'arguments) pour
 /// lire la durée, les codecs, la taille et les pistes son d'une vidéo.
-final class FFprobeService {
+final class FFprobeService: Sendable {
     private let binaryURL: URL
 
     init(binaryURL: URL = FFprobeService.defaultBinaryURL()) {

@@ -83,6 +83,9 @@ for ARCH in arm64 x86_64; do
     ./autogen.sh
     ./configure --prefix="$PREFIX" --host="$HOST" --disable-shared --enable-static \
       --with-ogg="$PREFIX"
+    # configure.ac force -force_cpusubtype_ALL sur Darwin : ce drapeau du linker
+    # d'Apple pour PowerPC n'existe plus dans les versions récentes de ld.
+    find . -name Makefile -exec sed -i '' 's/-force_cpusubtype_ALL//g' {} +
     make -j"$JOBS"
     make install
   )
