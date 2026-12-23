@@ -1,0 +1,28 @@
+Faucon Convert — installation
+==============================
+
+1. Faites glisser « Faucon Convert » dans le dossier Applications
+   (le raccourci est juste à côté).
+
+2. Au premier lancement, macOS affichera un message du genre
+   « Impossible de vérifier que Faucon Convert ne contient pas de
+   logiciel malveillant » ou « l'éditeur ne peut pas être vérifié ».
+   C'est normal : Faucon Convert est signé par son auteur mais pas
+   par Apple (cela demande un abonnement payant au programme pour
+   développeurs Apple, que ce projet n'a pas).
+
+   Pour l'ouvrir quand même :
+   - Fermez ce message.
+   - Ouvrez Réglages Système › Confidentialité et sécurité.
+   - Tout en bas, cliquez sur « Ouvrir quand même » à côté de
+     Faucon Convert.
+   - Confirmez une dernière fois. Cette étape n'est nécessaire
+     qu'une seule fois.
+
+3. Faucon Convert s'ouvre ensuite normalement, sans aucun autre
+   outil à installer. Vos vidéos restent sur votre Mac : le
+   logiciel ne se connecte à aucun serveur.
+
+Une idée, une question ? alexandrehaomou999@gmail.com
+
+— LeFaucon

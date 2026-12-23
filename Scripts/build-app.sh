@@ -40,6 +40,6 @@ fi
 
 echo "Signature ad hoc de $APP_NAME"
 codesign --force --options runtime --sign - "$APP_BUNDLE"
-codesign --verify --verbose "$APP_BUNDLE"
+codesign --verify --deep --strict --verbose "$APP_BUNDLE"
 
 echo "Application compilée : build/app/$APP_NAME"

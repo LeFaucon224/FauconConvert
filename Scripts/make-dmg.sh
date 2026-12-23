@@ -17,6 +17,7 @@ rm -rf "$STAGING" "build/$DMG_NAME"
 mkdir -p "$STAGING"
 cp -R "$APP_PATH" "$STAGING/"
 ln -s /Applications "$STAGING/Applications"
+cp "$(dirname "$0")/../Distribution/Lisez-moi.txt" "$STAGING/Lisez-moi.txt"
 
 hdiutil create -volname "FauconConvert" -srcfolder "$STAGING" -ov -format UDZO "build/$DMG_NAME"
 

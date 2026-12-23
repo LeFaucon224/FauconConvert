@@ -103,6 +103,38 @@ jobs:
       - name: Fabriquer le .dmg
         run: ./Scripts/make-dmg.sh "1.0"
 
+      - name: Essayer le .dmg comme sur un autre Mac (RG9 lot 9)
+        run: |
+          DMG=$(find build -maxdepth 1 -name "FauconConvert-*.dmg" | head -n1)
+          MOUNT_DIR=$(mktemp -d)
+          echo "Montage de $DMG"
+          hdiutil attach "$DMG" -nobrowse -mountpoint "$MOUNT_DIR"
+
+          [ -f "$MOUNT_DIR/Lisez-moi.txt" ] || { echo "Lisez-moi.txt absent du .dmg"; exit 1; }
+          [ -L "$MOUNT_DIR/Applications" ] || { echo "Raccourci vers Applications absent du .dmg"; exit 1; }
+
+          APP=$(find "$MOUNT_DIR" -maxdepth 1 -name "*.app" | head -n1)
+          echo "Copie de $(basename "$APP") dans /Applications, comme un utilisateur le ferait"
+          cp -R "$APP" /Applications/
+          hdiutil detach "$MOUNT_DIR"
+
+          INSTALLED_APP="/Applications/$(basename "$APP")"
+          codesign --verify --verbose "$INSTALLED_APP"
+
+          APP_BIN="$INSTALLED_APP/Contents/MacOS/$(basename "$APP" .app)"
+          echo "Lancement de $APP_BIN"
+          "$APP_BIN" &
+          APP_PID=$!
+          sleep 5
+          if ! kill -0 "$APP_PID" 2>/dev/null; then
+            echo "L'application s'est arrêtée toute seule juste après le lancement"
+            exit 1
+          fi
+          echo "L'application tourne toujours après 5 secondes, c'est bon"
+          kill "$APP_PID"
+          wait "$APP_PID" 2>/dev/null || true
+          rm -rf "$INSTALLED_APP"
+
       - name: Publier le .dmg
         uses: actions/upload-artifact@v7
         with:
