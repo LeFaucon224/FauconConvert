@@ -63,6 +63,22 @@ struct CompressView: View {
                 .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Ajouter des vidéos", action: viewModel.chooseVideos)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Compresser", action: viewModel.compressAll)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Arrêter", action: viewModel.cancelSelectedJobs)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Retirer de la liste", action: viewModel.removeSelectedJobs)
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(!hasJobs)
+            }
+            .opacity(0)
+        )
     }
 
     private var presetBinding: Binding<CompressionPreset> {
@@ -271,6 +287,7 @@ private struct CompressJobRow: View {
                     .background(Circle().fill(FCColor.blueLight))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Annuler")
         case .completed(let url):
             Button(action: { onReveal(url) }) {
                 Text("Afficher")
@@ -286,6 +303,7 @@ private struct CompressJobRow: View {
                 Image(systemName: "xmark.circle.fill").foregroundColor(FCColor.textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Retirer de la liste")
         }
     }
 }

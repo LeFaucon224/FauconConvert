@@ -18,6 +18,7 @@ struct FauconConvertApp: App {
                     appDelegate.onOpenFiles = { urls in
                         convertViewModel.addVideos(from: urls)
                     }
+                    NotificationService.requestAuthorizationIfNeeded()
                 }
         }
         .windowStyle(.titleBar)
@@ -28,10 +29,17 @@ struct FauconConvertApp: App {
                     NotificationCenter.default.post(name: .showAbout, object: nil)
                 }
             }
+            CommandGroup(replacing: .appSettings) {
+                Button("Réglages…") {
+                    NotificationCenter.default.post(name: .showSettings, object: nil)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
 }
 
 extension Notification.Name {
     static let showAbout = Notification.Name("FauconConvert.showAbout")
+    static let showSettings = Notification.Name("FauconConvert.showSettings")
 }

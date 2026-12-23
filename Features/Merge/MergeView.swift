@@ -67,6 +67,22 @@ struct MergeView: View {
                 .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Ajouter des vidéos", action: viewModel.chooseVideos)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Fusionner", action: viewModel.merge)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!viewModel.canStart)
+                Button("Arrêter", action: viewModel.cancel)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(!hasSources)
+                Button("Retirer de la liste") { viewModel.removeSource(at: viewModel.sources.count - 1) }
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(!hasSources)
+            }
+            .opacity(0)
+        )
     }
 
     private var addButton: some View {
@@ -238,6 +254,7 @@ private struct MergeSourceRow: View {
                 Image(systemName: "xmark.circle.fill").foregroundColor(FCColor.textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Retirer \(source.name) de la fusion")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

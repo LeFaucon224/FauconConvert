@@ -3,18 +3,30 @@ import Foundation
 /// Calcule les dossiers et noms de sortie selon RG1 (dossier par défaut) et
 /// RG2 (ne jamais écraser un fichier existant).
 enum OutputNamer {
-    static func defaultVideoOutputDirectory() -> URL {
+    /// Dossier par défaut si l'utilisateur n'en a jamais choisi un autre dans les réglages (RG1).
+    static func defaultMoviesConvertisDirectory() -> URL {
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies")
-        let directory = movies.appendingPathComponent("Convertis", isDirectory: true)
+        return movies.appendingPathComponent("Convertis", isDirectory: true)
+    }
+
+    /// Dossier par défaut si l'utilisateur n'en a jamais choisi un autre dans les réglages (RG1).
+    static func defaultMusicExtraitsDirectory() -> URL {
+        let music = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")
+        return music.appendingPathComponent("Extraits", isDirectory: true)
+    }
+
+    @MainActor
+    static func defaultVideoOutputDirectory() -> URL {
+        let directory = AppSettings.shared.convertedVideosDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
 
+    @MainActor
     static func defaultAudioOutputDirectory() -> URL {
-        let music = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")
-        let directory = music.appendingPathComponent("Extraits", isDirectory: true)
+        let directory = AppSettings.shared.extractedAudioDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Sépare l'interface de FFmpeg : l'interface ajoute des tâches ici et
@@ -104,7 +105,7 @@ actor JobQueue {
             pausedJobIDs.remove(job.id)
         }
 
-        let outputDirectory = job.operation.outputDirectory
+        let outputDirectory = await job.operation.outputDirectory
         let finalURL = OutputNamer.availableURL(
             baseName: job.operation.baseName(for: job.source),
             extension: job.operation.fileExtension(for: job.source),
@@ -140,12 +141,16 @@ actor JobQueue {
             try FileManager.default.moveItem(at: tempURL, to: finalURL)
             copyCreationDate(from: job.source.url, to: finalURL)
             continuation.yield(.completed(outputURL: finalURL))
+            await recordHistory(for: job, state: .completed, outputURL: finalURL, errorMessage: nil)
         } catch FFmpegRunnerError.cancelled {
             try? FileManager.default.removeItem(at: tempURL)
             continuation.yield(.cancelled)
+            await recordHistory(for: job, state: .cancelled, outputURL: nil, errorMessage: nil)
         } catch FFmpegRunnerError.binaryNotFound {
             try? FileManager.default.removeItem(at: tempURL)
-            continuation.yield(.failed(message: "FFmpeg n'est pas encore inclus dans cette version de test."))
+            let message = "FFmpeg n'est pas encore inclus dans cette version de test."
+            continuation.yield(.failed(message: message))
+            await recordHistory(for: job, state: .failed, outputURL: nil, errorMessage: message)
         } catch FFmpegRunnerError.failed(let detail) {
             try? FileManager.default.removeItem(at: tempURL)
             let summary = "La conversion a échoué. Réessayez avec un autre codec."
@@ -154,13 +159,51 @@ actor JobQueue {
                 .filter { !$0.isEmpty }
                 .suffix(5)
                 .joined(separator: "\n")
-            continuation.yield(.failed(message: "\(summary)\n\nDétails : \(relevantLines.isEmpty ? detail : relevantLines)"))
+            let message = "\(summary)\n\nDétails : \(relevantLines.isEmpty ? detail : relevantLines)"
+            continuation.yield(.failed(message: message))
+            await recordHistory(for: job, state: .failed, outputURL: nil, errorMessage: message)
         } catch {
             try? FileManager.default.removeItem(at: tempURL)
-            continuation.yield(.failed(message: "La conversion a échoué. Réessayez avec un autre codec.\n\nDétails : \(error.localizedDescription)"))
+            let message = "La conversion a échoué. Réessayez avec un autre codec.\n\nDétails : \(error.localizedDescription)"
+            continuation.yield(.failed(message: message))
+            await recordHistory(for: job, state: .failed, outputURL: nil, errorMessage: message)
         }
 
         continuation.finish()
+    }
+
+    private func recordHistory(for job: ConversionJob, state: HistoryState, outputURL: URL?, errorMessage: String?) async {
+        let entry = HistoryEntry(
+            id: UUID(),
+            date: Date(),
+            fileName: job.source.name,
+            operationLabel: job.operation.historyLabel(for: job.source),
+            sizeBefore: job.source.fileSize,
+            sizeAfter: outputURL.flatMap(fileSize(at:)),
+            state: state,
+            sourceURL: job.source.url,
+            outputURL: outputURL,
+            operation: job.operation,
+            errorMessage: errorMessage
+        )
+        await HistoryStore.shared.record(entry)
+
+        guard state == .completed else { return }
+        await MainActor.run {
+            if AppSettings.shared.showNotificationOnCompletion {
+                NotificationService.notifyCompletion(
+                    title: "Conversion terminée",
+                    body: "\(job.source.name) · \(job.operation.historyLabel(for: job.source))"
+                )
+            }
+            if AppSettings.shared.openFolderOnCompletion, let outputURL {
+                NSWorkspace.shared.activateFileViewerSelecting([outputURL])
+            }
+        }
+    }
+
+    private func fileSize(at url: URL) -> Int64? {
+        try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64
     }
 
     private func hasEnoughSpace(for sourceSize: Int64, at url: URL) -> Bool {

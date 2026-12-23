@@ -12,6 +12,10 @@ final class MergeViewModel: ObservableObject {
     private let ffprobe = FFprobeService()
     private var runner: FFmpegRunner?
 
+    init() {
+        preset.format = AppSettings.shared.defaultOutputFormat
+    }
+
     var canStart: Bool { sources.count >= 2 }
     var canConcatenateDirectly: Bool { MergeCompatibility.canConcatenateDirectly(sources) }
     var mismatchedSize: MediaFile? { MergeCompatibility.firstMismatchedSize(sources) }
@@ -116,22 +120,60 @@ final class MergeViewModel: ObservableObject {
                 }
                 try FileManager.default.moveItem(at: tempURL, to: finalURL)
                 conversionState = .completed(outputURL: finalURL)
+                recordHistory(state: .completed, sources: currentSources, outputURL: finalURL, errorMessage: nil)
+                if AppSettings.shared.showNotificationOnCompletion {
+                    NotificationService.notifyCompletion(
+                        title: "Fusion terminée",
+                        body: finalURL.lastPathComponent
+                    )
+                }
+                if AppSettings.shared.openFolderOnCompletion {
+                    NSWorkspace.shared.activateFileViewerSelecting([finalURL])
+                }
             } catch FFmpegRunnerError.cancelled {
                 try? FileManager.default.removeItem(at: tempURL)
                 conversionState = .cancelled
+                recordHistory(state: .cancelled, sources: currentSources, outputURL: nil, errorMessage: nil)
             } catch FFmpegRunnerError.binaryNotFound {
                 try? FileManager.default.removeItem(at: tempURL)
-                conversionState = .failed(message: "FFmpeg n'est pas encore inclus dans cette version de test.")
+                let message = "FFmpeg n'est pas encore inclus dans cette version de test."
+                conversionState = .failed(message: message)
+                recordHistory(state: .failed, sources: currentSources, outputURL: nil, errorMessage: message)
             } catch FFmpegRunnerError.failed(let detail) {
                 try? FileManager.default.removeItem(at: tempURL)
                 let summary = "La fusion a échoué. Réessayez avec un autre format."
                 let relevantLines = detail.split(separator: "\n").filter { !$0.isEmpty }.suffix(5).joined(separator: "\n")
-                conversionState = .failed(message: "\(summary)\n\nDétails : \(relevantLines.isEmpty ? detail : relevantLines)")
+                let message = "\(summary)\n\nDétails : \(relevantLines.isEmpty ? detail : relevantLines)"
+                conversionState = .failed(message: message)
+                recordHistory(state: .failed, sources: currentSources, outputURL: nil, errorMessage: message)
             } catch {
+                let message = "La fusion a échoué.\n\nDétails : \(error.localizedDescription)"
                 try? FileManager.default.removeItem(at: tempURL)
-                conversionState = .failed(message: "La fusion a échoué.\n\nDétails : \(error.localizedDescription)")
+                conversionState = .failed(message: message)
+                recordHistory(state: .failed, sources: currentSources, outputURL: nil, errorMessage: message)
             }
         }
+    }
+
+    /// Pas d'opération « refaire » proposée pour une fusion : il faudrait
+    /// re-choisir les N vidéos sources dans le bon ordre.
+    private func recordHistory(state: HistoryState, sources: [MediaFile], outputURL: URL?, errorMessage: String?) {
+        let totalBefore = sources.reduce(Int64(0)) { $0 + $1.fileSize }
+        let sizeAfter = outputURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int64 }
+        let entry = HistoryEntry(
+            id: UUID(),
+            date: Date(),
+            fileName: preset.outputName.isEmpty ? "Fusion" : preset.outputName,
+            operationLabel: "Fusion de \(sources.count) vidéos",
+            sizeBefore: totalBefore,
+            sizeAfter: sizeAfter,
+            state: state,
+            sourceURL: nil,
+            outputURL: outputURL,
+            operation: nil,
+            errorMessage: errorMessage
+        )
+        HistoryStore.shared.record(entry)
     }
 
     func cancel() {

@@ -16,7 +16,7 @@ final class ExtractAudioViewModel: ObservableObject {
     @Published var conversionState: ConversionState?
 
     private let ffprobe = FFprobeService()
-    private let queue = JobQueue()
+    private let queue = JobQueue(maxConcurrent: AppSettings.shared.maxConcurrentConversions)
     private var currentJobID: UUID?
     private var previewPlayer: AVPlayer?
     private var previewEndObserver: Any?

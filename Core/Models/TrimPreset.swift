@@ -1,6 +1,6 @@
 import Foundation
 
-enum TrimCutType: String, CaseIterable, Identifiable, Hashable {
+enum TrimCutType: String, CaseIterable, Identifiable, Hashable, Codable {
     case fast, precise
 
     var id: String { rawValue }
@@ -20,7 +20,7 @@ enum TrimCutType: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-struct TrimPreset: Equatable {
+struct TrimPreset: Equatable, Codable {
     var range: ClosedRange<Double>
     var cutType: TrimCutType = .fast
     var format: OutputFormat = .mp4

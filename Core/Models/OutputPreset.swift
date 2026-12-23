@@ -1,6 +1,6 @@
 import Foundation
 
-enum OutputFormat: String, CaseIterable, Identifiable, Hashable {
+enum OutputFormat: String, CaseIterable, Identifiable, Hashable, Codable {
     // L'ordre correspond à la grille 2 colonnes de la maquette :
     // MP4/MKV, WebM/MOV, AVI/GIF.
     case mp4, mkv, webm, mov, avi, gif
@@ -10,7 +10,7 @@ enum OutputFormat: String, CaseIterable, Identifiable, Hashable {
     var fileExtension: String { rawValue }
 }
 
-enum VideoResolution: String, CaseIterable, Identifiable, Hashable {
+enum VideoResolution: String, CaseIterable, Identifiable, Hashable, Codable {
     case original, uhd4K, fullHD, hd, sd
 
     var id: String { rawValue }
@@ -37,14 +37,14 @@ enum VideoResolution: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum VideoCodecChoice: String, CaseIterable, Identifiable, Hashable {
+enum VideoCodecChoice: String, CaseIterable, Identifiable, Hashable, Codable {
     case h264, h265
 
     var id: String { rawValue }
     var title: String { self == .h264 ? "H.264" : "H.265" }
 }
 
-struct OutputPreset: Equatable {
+struct OutputPreset: Equatable, Codable {
     var format: OutputFormat = .mp4
     var resolution: VideoResolution = .original
     var videoCodec: VideoCodecChoice = .h264

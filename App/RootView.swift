@@ -26,6 +26,10 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showAbout)) { _ in
             showingAbout = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showSettings)) { _ in
+            showingAbout = false
+            selection = .settings
+        }
     }
 
     @ViewBuilder
@@ -37,8 +41,8 @@ struct RootView: View {
         case .merge: MergeView()
         case .extractAudio: ExtractAudioView()
         case .removeAudio: RemoveAudioView()
-        case .history: PlaceholderView(item: item)
-        case .settings: PlaceholderView(item: item)
+        case .history: HistoryView()
+        case .settings: SettingsView()
         }
     }
 }

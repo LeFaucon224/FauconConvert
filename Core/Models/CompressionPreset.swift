@@ -1,6 +1,6 @@
 import Foundation
 
-enum CompressionLevel: String, CaseIterable, Identifiable, Hashable {
+enum CompressionLevel: String, CaseIterable, Identifiable, Hashable, Codable {
     case light, balanced, strong
 
     var id: String { rawValue }
@@ -30,7 +30,7 @@ enum CompressionLevel: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-struct CompressionPreset: Equatable {
+struct CompressionPreset: Equatable, Codable {
     /// L'un ou l'autre : un niveau, ou une taille maximale par vidéo (en Mo).
     var level: CompressionLevel? = .balanced
     var targetMegabytes: Int?

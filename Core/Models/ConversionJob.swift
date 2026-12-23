@@ -19,7 +19,7 @@ enum ConversionState: Equatable {
 /// Ce que doit faire une tâche : convertir une vidéo, lui retirer le son,
 /// ou en extraire le son. Chacune sait où écrire son résultat et comment
 /// construire la commande FFmpeg.
-enum ConversionOperation {
+enum ConversionOperation: Codable {
     case convert(OutputPreset)
     /// Garde toujours le conteneur d'origine (jamais de recompression de l'image).
     case removeAudio(nameSuffix: String)
@@ -28,11 +28,29 @@ enum ConversionOperation {
     case trim(TrimPreset)
 
     var outputDirectory: URL {
+        get async {
+            switch self {
+            case .convert, .removeAudio, .compress, .trim:
+                return await OutputNamer.defaultVideoOutputDirectory()
+            case .extractAudio:
+                return await OutputNamer.defaultAudioOutputDirectory()
+            }
+        }
+    }
+
+    /// Texte affiché dans la colonne « Opération » de l'historique.
+    func historyLabel(for source: MediaFile) -> String {
         switch self {
-        case .convert, .removeAudio, .compress, .trim:
-            return OutputNamer.defaultVideoOutputDirectory()
+        case .convert(let preset):
+            return "\(source.url.pathExtension.uppercased()) vers \(preset.format.title)"
+        case .removeAudio:
+            return "Son retiré"
         case .extractAudio:
-            return OutputNamer.defaultAudioOutputDirectory()
+            return "Son extrait"
+        case .compress:
+            return "Compression"
+        case .trim:
+            return "Découpe"
         }
     }
 

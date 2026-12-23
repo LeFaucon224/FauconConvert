@@ -55,6 +55,22 @@ struct RemoveAudioView: View {
                     .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Ajouter des vidéos", action: viewModel.chooseVideos)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Retirer le son", action: viewModel.removeAudioFromAll)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Arrêter", action: viewModel.cancelAllJobs)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Retirer de la liste", action: viewModel.removeLastJob)
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(!hasJobs)
+            }
+            .opacity(0)
+        )
     }
 
     private var subtitleText: String {
@@ -220,6 +236,7 @@ private struct RemoveAudioJobRow: View {
                     .background(Circle().fill(FCColor.blueLight))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Annuler")
         case .completed(let url):
             Button(action: { onReveal(url) }) {
                 Text("Afficher")
@@ -236,6 +253,7 @@ private struct RemoveAudioJobRow: View {
                     .foregroundColor(FCColor.textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Retirer de la liste")
         }
     }
 }

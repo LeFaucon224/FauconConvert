@@ -1,6 +1,6 @@
 import Foundation
 
-enum AudioOutputFormat: String, CaseIterable, Identifiable, Hashable {
+enum AudioOutputFormat: String, CaseIterable, Identifiable, Hashable, Codable {
     // Ordre de la grille 2 colonnes de la maquette : MP3/M4A/WAV, FLAC/AAC/OGG.
     case mp3, m4a, wav, flac, aac, ogg
 
@@ -24,7 +24,7 @@ enum AudioOutputFormat: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-struct AudioOutputPreset: Equatable {
+struct AudioOutputPreset: Equatable, Codable {
     var format: AudioOutputFormat = .mp3
     var bitrateKbps = 320
     var bitDepth = 16

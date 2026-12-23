@@ -15,8 +15,12 @@ final class TrimViewModel: ObservableObject {
     @Published var previewImage: NSImage?
 
     private let ffprobe = FFprobeService()
-    private let queue = JobQueue()
+    private let queue = JobQueue(maxConcurrent: AppSettings.shared.maxConcurrentConversions)
     private var currentJobID: UUID?
+
+    init() {
+        format = AppSettings.shared.defaultOutputFormat
+    }
 
     private var previewSourceURL: URL?
     private var isGeneratingPreview = false

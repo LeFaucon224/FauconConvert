@@ -54,6 +54,22 @@ struct TrimView: View {
                 .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Choisir une vidéo", action: viewModel.chooseVideo)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Découper", action: viewModel.trim)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(viewModel.sourceFile == nil)
+                Button("Arrêter", action: viewModel.cancel)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(viewModel.sourceFile == nil)
+                Button("Retirer", action: viewModel.reset)
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(viewModel.sourceFile == nil)
+            }
+            .opacity(0)
+        )
         .onChange(of: viewModel.trimStart) { newValue in
             syncTextFields()
             viewModel.updatePreview(at: newValue)

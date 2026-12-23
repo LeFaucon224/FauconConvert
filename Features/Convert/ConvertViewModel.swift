@@ -14,9 +14,11 @@ final class ConvertViewModel: ObservableObject {
     private let queue: JobQueue
 
     init() {
-        let concurrency = JobQueue.defaultConcurrency()
+        let concurrency = AppSettings.shared.maxConcurrentConversions
         maxConcurrent = concurrency
         queue = JobQueue(maxConcurrent: concurrency)
+        sharedPreset.format = AppSettings.shared.defaultOutputFormat
+        sharedPreset.useDirectCopyWhenPossible = AppSettings.shared.useDirectCopyWhenPossible
     }
 
     func chooseVideos() {
@@ -105,6 +107,20 @@ final class ConvertViewModel: ObservableObject {
         }
         jobs.removeAll { $0.id == id }
         selection.remove(id)
+    }
+
+    /// ⌫ : retire de la liste les vidéos sélectionnées (ou la dernière ajoutée, si rien n'est sélectionné).
+    func removeSelectedJobs() {
+        let targets = selection.isEmpty ? Set(jobs.suffix(1).map(\.id)) : selection
+        for id in targets { removeJob(id) }
+    }
+
+    /// ⌘. : arrête les conversions sélectionnées (ou toutes les actives, si rien n'est sélectionné).
+    func cancelSelectedJobs() {
+        let targets = selection.isEmpty ? Set(jobs.map(\.id)) : selection
+        for index in jobs.indices where targets.contains(jobs[index].id) && jobs[index].state?.isActive == true {
+            cancelJob(jobs[index].id)
+        }
     }
 
     func revealInFinder(_ url: URL) {

@@ -60,6 +60,22 @@ struct ConvertView: View {
                     .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Ajouter des vidéos", action: viewModel.chooseVideos)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Convertir", action: viewModel.convertAll)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Arrêter", action: viewModel.cancelSelectedJobs)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(!hasJobs)
+                Button("Retirer de la liste", action: viewModel.removeSelectedJobs)
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(!hasJobs)
+            }
+            .opacity(0)
+        )
     }
 
     private var presetBinding: Binding<OutputPreset> {
@@ -241,13 +257,13 @@ private struct JobRow: View {
     private var controls: some View {
         switch job.state {
         case .running:
-            iconButton("pause.fill", action: onPause)
-            iconButton("xmark", action: onCancel)
+            iconButton("pause.fill", label: "Mettre en pause", action: onPause)
+            iconButton("xmark", label: "Annuler", action: onCancel)
         case .paused:
-            iconButton("play.fill", action: onResume)
-            iconButton("xmark", action: onCancel)
+            iconButton("play.fill", label: "Reprendre", action: onResume)
+            iconButton("xmark", label: "Annuler", action: onCancel)
         case .waiting:
-            iconButton("xmark", action: onCancel)
+            iconButton("xmark", label: "Annuler", action: onCancel)
         case .completed(let url):
             Button(action: { onReveal(url) }) {
                 Text("Afficher")
@@ -259,11 +275,11 @@ private struct JobRow: View {
             }
             .buttonStyle(.plain)
         case nil, .failed, .cancelled:
-            iconButton("xmark.circle.fill", action: onRemove)
+            iconButton("xmark.circle.fill", label: "Retirer de la liste", action: onRemove)
         }
     }
 
-    private func iconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 12, weight: .semibold))
@@ -272,6 +288,7 @@ private struct JobRow: View {
                 .background(Circle().fill(FCColor.blueLight))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 

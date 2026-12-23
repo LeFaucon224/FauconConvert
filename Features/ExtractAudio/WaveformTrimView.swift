@@ -58,10 +58,10 @@ struct WaveformTrimView: View {
                     .frame(width: max(endX - startX, handleWidth), height: height)
                     .offset(x: startX)
 
-                handle(x: startX, trackHeight: height, width: width) { newTime in
+                handle(x: startX, trackHeight: height, width: width, label: "Début de la partie gardée", time: trimStart) { newTime in
                     trimStart = max(0, min(newTime, trimEnd - 0.5))
                 }
-                handle(x: endX, trackHeight: height, width: width) { newTime in
+                handle(x: endX, trackHeight: height, width: width, label: "Fin de la partie gardée", time: trimEnd) { newTime in
                     trimEnd = min(duration, max(newTime, trimStart + 0.5))
                 }
             }
@@ -77,8 +77,17 @@ struct WaveformTrimView: View {
 
     /// Poignée bien visible (blanche, bordée de bleu, dépassant du bandeau)
     /// pour qu'on puisse la repérer et la saisir n'importe où sur la piste.
-    private func handle(x: CGFloat, trackHeight: CGFloat, width: CGFloat, onDrag: @escaping (Double) -> Void) -> some View {
-        RoundedRectangle(cornerRadius: 4)
+    /// Réglable aussi au clavier avec VoiceOver (flèches haut/bas).
+    private func handle(
+        x: CGFloat,
+        trackHeight: CGFloat,
+        width: CGFloat,
+        label: String,
+        time: Double,
+        onDrag: @escaping (Double) -> Void
+    ) -> some View {
+        let step = max(duration / 100, 0.1)
+        return RoundedRectangle(cornerRadius: 4)
             .fill(Color.white)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(FCColor.blue, lineWidth: 2))
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
@@ -92,5 +101,15 @@ struct WaveformTrimView: View {
                         onDrag(duration * Double(clampedX / width))
                     }
             )
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue(TimecodeFormatter.string(from: time))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: onDrag(time + step)
+                case .decrement: onDrag(time - step)
+                @unknown default: break
+                }
+            }
     }
 }

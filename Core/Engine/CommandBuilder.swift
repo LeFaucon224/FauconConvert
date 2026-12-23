@@ -29,6 +29,28 @@ enum CommandBuilder {
     private static let webmCompatibleVideoCodecs: Set<String> = ["vp8", "vp9"]
     private static let webmCompatibleAudioCodecs: Set<String> = ["opus", "vorbis"]
 
+    /// « Utiliser la puce vidéo du Mac » (réglages) : lu directement dans
+    /// UserDefaults pour rester utilisable depuis n'importe quel contexte
+    /// (JobQueue est un acteur, pas isolé sur le fil principal comme AppSettings).
+    private static var requireSoftwareEncoding: Bool {
+        guard UserDefaults.standard.object(forKey: AppSettings.Keys.useHardwareAcceleration) != nil else { return false }
+        return !UserDefaults.standard.bool(forKey: AppSettings.Keys.useHardwareAcceleration)
+    }
+
+    private static func videoToolboxArgs(codec: VideoCodecChoice) -> [String] {
+        var args: [String]
+        switch codec {
+        case .h264:
+            args = ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+        case .h265:
+            args = ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
+        }
+        if requireSoftwareEncoding {
+            args += ["-require_sw", "1"]
+        }
+        return args
+    }
+
     /// MP4 et MOV : même famille de conteneur (H.264 ou H.265, AAC).
     private static func quickTimeFamilyPlan(source: MediaFile, preset: OutputPreset, outputURL: URL) -> Plan {
         let path = outputURL.path
@@ -60,12 +82,7 @@ enum CommandBuilder {
 
         let targetHeight = effectiveHeight(source: source, resolution: preset.resolution)
 
-        switch preset.videoCodec {
-        case .h264:
-            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
-        case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
-        }
+        args += videoToolboxArgs(codec: preset.videoCodec)
         args += ["-b:v", bitrate(forHeight: targetHeight)]
 
         if let scale = scaleFilter(source: source, resolution: preset.resolution) {
@@ -98,12 +115,7 @@ enum CommandBuilder {
         }
 
         let targetHeight = effectiveHeight(source: source, resolution: preset.resolution)
-        switch preset.videoCodec {
-        case .h264:
-            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
-        case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
-        }
+        args += videoToolboxArgs(codec: preset.videoCodec)
         args += ["-b:v", bitrate(forHeight: targetHeight)]
 
         if let scale = scaleFilter(source: source, resolution: preset.resolution) {
@@ -287,12 +299,7 @@ enum CommandBuilder {
             args += ["-map", "0:a?"]
         }
 
-        switch preset.videoCodec {
-        case .h264:
-            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
-        case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
-        }
+        args += videoToolboxArgs(codec: preset.videoCodec)
         args += ["-b:v", bitrateString]
 
         if let scale = scaleFilter(source: source, resolution: preset.resolution) {
@@ -323,7 +330,7 @@ enum CommandBuilder {
                 args += ["-map", "0:a?"]
             }
             let targetHeight = effectiveHeight(source: source, resolution: .original)
-            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-b:v", bitrate(forHeight: targetHeight)]
+            args += videoToolboxArgs(codec: .h264) + ["-b:v", bitrate(forHeight: targetHeight)]
             if source.hasAudio {
                 args += ["-c:a", "aac_at", "-b:a", "256k"]
             }
@@ -376,12 +383,7 @@ enum CommandBuilder {
         args += ["-filter_complex", filterParts.joined(separator: ";")]
         args += ["-map", "[outv]", "-map", "[outa]"]
 
-        switch preset.videoCodec {
-        case .h264:
-            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
-        case .h265:
-            args += ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"]
-        }
+        args += videoToolboxArgs(codec: preset.videoCodec)
         args += ["-b:v", bitrate(forHeight: targetHeight), "-c:a", "aac_at", "-b:a", "256k"]
         args += ["-movflags", "+faststart", path]
         return Plan(arguments: args, isDirectCopy: false)

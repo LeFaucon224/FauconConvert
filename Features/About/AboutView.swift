@@ -1,6 +1,9 @@
+import AppKit
 import SwiftUI
 
 struct AboutView: View {
+    @State private var showingLicense = false
+
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "À propos", subtitle: "\(AppInfo.displayName), version \(AppInfo.version)")
@@ -29,8 +32,8 @@ struct AboutView: View {
                                 .font(FCFont.body)
                                 .foregroundColor(FCColor.text)
                             HStack(spacing: 10) {
-                                secondaryButton("Lire la licence")
-                                secondaryButton("Code source de FFmpeg")
+                                secondaryButton("Lire la licence") { showingLicense = true }
+                                secondaryButton("Code source de FFmpeg") { openFFmpegSource() }
                             }
                         }
                     }
@@ -38,6 +41,14 @@ struct AboutView: View {
                 .padding(28)
             }
         }
+        .sheet(isPresented: $showingLicense) {
+            LicenseSheet(isPresented: $showingLicense)
+        }
+    }
+
+    private func openFFmpegSource() {
+        guard let url = URL(string: "https://github.com/LeFaucon224/FauconConvert/blob/main/Scripts/build-ffmpeg.sh") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private var publisherCard: some View {
@@ -90,8 +101,8 @@ struct AboutView: View {
         )
     }
 
-    private func secondaryButton(_ title: String) -> some View {
-        Button(action: {}) {
+    private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(FCColor.text)
@@ -103,5 +114,43 @@ struct AboutView: View {
                 )
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct LicenseSheet: View {
+    @Binding var isPresented: Bool
+
+    private var licenseText: String {
+        guard let url = Bundle.main.url(forResource: "LGPL-2.1", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return "Licence LGPL 2.1 : texte indisponible dans cette version."
+        }
+        return text
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Licence LGPL 2.1")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(FCColor.text)
+                Spacer()
+                Button("Fermer") { isPresented = false }
+                    .keyboardShortcut(.escape, modifiers: [])
+            }
+            .padding(16)
+
+            Divider()
+
+            ScrollView {
+                Text(licenseText)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(FCColor.text)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+        }
+        .frame(width: 640, height: 560)
     }
 }

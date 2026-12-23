@@ -53,6 +53,22 @@ struct ExtractAudioView: View {
                 .frame(width: 280)
             }
         }
+        .background(
+            Group {
+                Button("Choisir une vidéo", action: viewModel.chooseVideo)
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Extraire", action: viewModel.extract)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(viewModel.sourceFile == nil || !viewModel.hasAudio)
+                Button("Arrêter", action: viewModel.cancel)
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(viewModel.sourceFile == nil)
+                Button("Retirer", action: viewModel.reset)
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(viewModel.sourceFile == nil)
+            }
+            .opacity(0)
+        )
     }
 
     private var subtitleText: String {
@@ -103,6 +119,7 @@ struct ExtractAudioView: View {
                             .background(Circle().fill(FCColor.text))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(viewModel.isPreviewing ? "Mettre en pause l'aperçu" : "Écouter la partie sélectionnée")
 
                     Text(timeText(viewModel.trimEnd))
                         .font(FCFont.body)

@@ -10,7 +10,7 @@ final class RemoveAudioViewModel: ObservableObject {
     @Published var isProbing = false
 
     private let ffprobe = FFprobeService()
-    private let queue = JobQueue()
+    private let queue = JobQueue(maxConcurrent: AppSettings.shared.maxConcurrentConversions)
     private let audioQueue = JobQueue(maxConcurrent: 1)
 
     func chooseVideos() {
@@ -68,6 +68,19 @@ final class RemoveAudioViewModel: ObservableObject {
             cancelJob(id)
         }
         jobs.removeAll { $0.id == id }
+    }
+
+    /// ⌫ : retire la dernière vidéo ajoutée (pas de sélection sur cet écran).
+    func removeLastJob() {
+        guard let last = jobs.last else { return }
+        removeJob(last.id)
+    }
+
+    /// ⌘. : arrête toutes les conversions actives.
+    func cancelAllJobs() {
+        for job in jobs where job.state?.isActive == true {
+            cancelJob(job.id)
+        }
     }
 
     func revealInFinder(_ url: URL) {
