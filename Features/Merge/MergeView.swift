@@ -374,6 +374,7 @@ private struct MergeSettingsPanel: View {
                 labeled("Nom") {
                     TextField("", text: $preset.outputName)
                         .textFieldStyle(.roundedBorder)
+                        .foregroundColor(FCColor.text)
                 }
 
                 Spacer(minLength: 0)

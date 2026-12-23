@@ -309,11 +309,13 @@ private struct TrimSettingsPanel: View {
                 labeled("Début") {
                     TextField("", text: $startText, onCommit: onCommitStart)
                         .textFieldStyle(.roundedBorder)
+                        .foregroundColor(FCColor.text)
                         .onSubmit(onCommitStart)
                 }
                 labeled("Fin") {
                     TextField("", text: $endText, onCommit: onCommitEnd)
                         .textFieldStyle(.roundedBorder)
+                        .foregroundColor(FCColor.text)
                         .onSubmit(onCommitEnd)
                 }
 

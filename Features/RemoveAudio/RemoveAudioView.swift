@@ -343,6 +343,7 @@ private struct RemoveAudioSettingsPanel: View {
                         .foregroundColor(FCColor.text)
                     TextField("", text: $nameSuffix)
                         .textFieldStyle(.roundedBorder)
+                        .foregroundColor(FCColor.text)
                 }
 
                 Toggle("Garder aussi le son en MP3", isOn: $alsoExtractMP3)

@@ -9,6 +9,7 @@ struct FauconConvertApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(convertViewModel)
+                .preferredColorScheme(.light)
                 .frame(
                     minWidth: 1040, idealWidth: 1280, maxWidth: .infinity,
                     minHeight: 680, idealHeight: 800, maxHeight: .infinity

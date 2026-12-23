@@ -389,6 +389,7 @@ private struct CompressSettingsPanel: View {
                     HStack {
                         TextField("", text: $targetMegabytesText, onCommit: commitTargetSize)
                             .textFieldStyle(.plain)
+                            .foregroundColor(FCColor.text)
                             .onSubmit(commitTargetSize)
                         Text("Mo")
                             .font(FCFont.body)
