@@ -54,8 +54,14 @@ struct TrimView: View {
                 .frame(width: 280)
             }
         }
-        .onChange(of: viewModel.trimStart) { _ in syncTextFields() }
-        .onChange(of: viewModel.trimEnd) { _ in syncTextFields() }
+        .onChange(of: viewModel.trimStart) { newValue in
+            syncTextFields()
+            viewModel.updatePreview(at: newValue)
+        }
+        .onChange(of: viewModel.trimEnd) { newValue in
+            syncTextFields()
+            viewModel.updatePreview(at: newValue)
+        }
     }
 
     private var subtitleText: String {
@@ -77,16 +83,24 @@ struct TrimView: View {
 
     @ViewBuilder
     private func content(for file: MediaFile) -> some View {
-        RoundedRectangle(cornerRadius: 14)
-            .fill(
+        Group {
+            if let image = viewModel.previewImage {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, minHeight: 340, maxHeight: 340)
+                    .background(Color.black)
+            } else {
                 LinearGradient(
                     colors: [Color(hex: 0x6FA8DC), Color(hex: 0x1F3B57)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-            )
-            .frame(minHeight: 340)
-            .overlay(Image(systemName: "scissors").font(.system(size: 54)).foregroundColor(.white.opacity(0.85)))
+                .frame(minHeight: 340)
+                .overlay(Image(systemName: "scissors").font(.system(size: 54)).foregroundColor(.white.opacity(0.85)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
 
         VStack(spacing: 16) {
             HStack(spacing: 14) {

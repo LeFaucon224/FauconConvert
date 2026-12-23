@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import UniformTypeIdentifiers
 
 @MainActor
@@ -11,10 +12,41 @@ final class TrimViewModel: ObservableObject {
     @Published var isProbing = false
     @Published var errorMessage: String?
     @Published var conversionState: ConversionState?
+    @Published var previewImage: NSImage?
 
     private let ffprobe = FFprobeService()
     private let queue = JobQueue()
     private var currentJobID: UUID?
+
+    private var frameGenerator: AVAssetImageGenerator?
+    private var isGeneratingPreview = false
+    private var pendingPreviewTime: Double?
+
+    /// Met à jour l'aperçu vidéo pour qu'il suive la position du début ou de
+    /// la fin pendant qu'on les déplace. Les demandes sont fusionnées : une
+    /// seule extraction d'image à la fois, toujours la plus récente demandée.
+    func updatePreview(at time: Double) {
+        guard frameGenerator != nil else { return }
+        pendingPreviewTime = time
+        guard !isGeneratingPreview else { return }
+        generateNextPreview()
+    }
+
+    private func generateNextPreview() {
+        guard let time = pendingPreviewTime, let generator = frameGenerator else { return }
+        pendingPreviewTime = nil
+        isGeneratingPreview = true
+
+        Task.detached { [weak self] in
+            let image = VideoFrameGrabber.frame(using: generator, at: time)
+            await MainActor.run {
+                guard let self else { return }
+                if let image { self.previewImage = image }
+                self.isGeneratingPreview = false
+                self.generateNextPreview()
+            }
+        }
+    }
 
     func chooseVideo() {
         let panel = NSOpenPanel()
@@ -39,6 +71,9 @@ final class TrimViewModel: ObservableObject {
         conversionState = nil
         currentJobID = nil
         errorMessage = nil
+        previewImage = nil
+        frameGenerator = nil
+        pendingPreviewTime = nil
     }
 
     func trim() {
@@ -77,6 +112,9 @@ final class TrimViewModel: ObservableObject {
                 trimStart = 0
                 trimEnd = file.duration
                 conversionState = nil
+                previewImage = nil
+                frameGenerator = VideoFrameGrabber.makeGenerator(for: url)
+                updatePreview(at: 0)
             } catch FFprobeError.binaryNotFound {
                 errorMessage = "FFmpeg n'est pas encore inclus dans cette version de test."
             } catch {
