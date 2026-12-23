@@ -18,7 +18,7 @@ final class TrimViewModel: ObservableObject {
     private let queue = JobQueue()
     private var currentJobID: UUID?
 
-    private var frameGenerator: AVAssetImageGenerator?
+    private var previewSourceURL: URL?
     private var isGeneratingPreview = false
     private var pendingPreviewTime: Double?
 
@@ -26,20 +26,20 @@ final class TrimViewModel: ObservableObject {
     /// la fin pendant qu'on les déplace. Les demandes sont fusionnées : une
     /// seule extraction d'image à la fois, toujours la plus récente demandée.
     func updatePreview(at time: Double) {
-        guard frameGenerator != nil else { return }
+        guard previewSourceURL != nil else { return }
         pendingPreviewTime = time
         guard !isGeneratingPreview else { return }
         generateNextPreview()
     }
 
     private func generateNextPreview() {
-        guard let time = pendingPreviewTime, let generator = frameGenerator else { return }
+        guard let time = pendingPreviewTime, let url = previewSourceURL else { return }
         pendingPreviewTime = nil
         isGeneratingPreview = true
 
-        Task.detached { [weak self] in
-            let image = VideoFrameGrabber.frame(using: generator, at: time)
-            await MainActor.run {
+        Task.detached {
+            let image = VideoFrameGrabber.frame(from: url, at: time)
+            await MainActor.run { [weak self] in
                 guard let self else { return }
                 if let image { self.previewImage = image }
                 self.isGeneratingPreview = false
@@ -72,7 +72,7 @@ final class TrimViewModel: ObservableObject {
         currentJobID = nil
         errorMessage = nil
         previewImage = nil
-        frameGenerator = nil
+        previewSourceURL = nil
         pendingPreviewTime = nil
     }
 
@@ -113,7 +113,7 @@ final class TrimViewModel: ObservableObject {
                 trimEnd = file.duration
                 conversionState = nil
                 previewImage = nil
-                frameGenerator = VideoFrameGrabber.makeGenerator(for: url)
+                previewSourceURL = url
                 updatePreview(at: 0)
             } catch FFprobeError.binaryNotFound {
                 errorMessage = "FFmpeg n'est pas encore inclus dans cette version de test."
